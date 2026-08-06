@@ -66,7 +66,7 @@ public class SecurityConfig {
         configuration.setAllowedOriginPatterns(
                 List.of(
                         "http://localhost:5173",
-                        "https://lifeos-mu-sooty.vercel.app",
+                        "https://crow-s.vercel.app",
                         "https://*.vercel.app",
                         "http://localhost:[*]",
                         "http://127.0.0.1:[*]"
