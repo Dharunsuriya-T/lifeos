@@ -573,6 +573,39 @@ public class SyncService {
                 goalRepository.save(goal);
             }
         }
+
+        // Update habit streaks dynamically
+        List<Habit> habits = habitRepository.findByUser(user);
+        for (Habit habit : habits) {
+            List<HabitLog> logs = habitLogRepository.findByHabit(habit).stream()
+                    .filter(HabitLog::isCompleted)
+                    .sorted(Comparator.comparing(HabitLog::getCompletedDate).reversed())
+                    .collect(Collectors.toList());
+
+            int streak = 0;
+            if (!logs.isEmpty()) {
+                java.time.LocalDate today = java.time.LocalDate.now();
+                java.time.LocalDate expected = today;
+
+                // If not completed today, check if completed yesterday to keep streak
+                if (!logs.get(0).getCompletedDate().equals(today)) {
+                    expected = today.minusDays(1);
+                }
+
+                for (HabitLog log : logs) {
+                    if (log.getCompletedDate().equals(expected)) {
+                        streak++;
+                        expected = expected.minusDays(1);
+                    } else if (log.getCompletedDate().isBefore(expected)) {
+                        break;
+                    }
+                }
+            }
+            if (habit.getStreak() != streak) {
+                habit.setStreak(streak);
+                habitRepository.save(habit);
+            }
+        }
     }
 
     private int calculateNodeProgress(RoadmapNode node, List<RoadmapNode> allNodes, List<Task> allTasks, List<Roadmap> allRoadmaps) {
@@ -648,39 +681,7 @@ public class SyncService {
         return 0;
     }
 
-        // Update habit streaks dynamically
-        List<Habit> habits = habitRepository.findByUser(user);
-        for (Habit habit : habits) {
-            List<HabitLog> logs = habitLogRepository.findByHabit(habit).stream()
-                    .filter(HabitLog::isCompleted)
-                    .sorted(Comparator.comparing(HabitLog::getCompletedDate).reversed())
-                    .collect(Collectors.toList());
 
-            int streak = 0;
-            if (!logs.isEmpty()) {
-                java.time.LocalDate today = java.time.LocalDate.now();
-                java.time.LocalDate expected = today;
-
-                // If not completed today, check if completed yesterday to keep streak
-                if (!logs.get(0).getCompletedDate().equals(today)) {
-                    expected = today.minusDays(1);
-                }
-
-                for (HabitLog log : logs) {
-                    if (log.getCompletedDate().equals(expected)) {
-                        streak++;
-                        expected = expected.minusDays(1);
-                    } else if (log.getCompletedDate().isBefore(expected)) {
-                        break;
-                    }
-                }
-            }
-            if (habit.getStreak() != streak) {
-                habit.setStreak(streak);
-                habitRepository.save(habit);
-            }
-        }
-    }
 
     // --- Helper updates ---
 
