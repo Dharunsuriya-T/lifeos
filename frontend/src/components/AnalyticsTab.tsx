@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import type { Goal, Roadmap, RoadmapNode, Task, Project, ProjectMilestone, Habit, HabitLog, Journal, HorizonGoal, AnalyticsData } from "../types/lifeOs";
 import { calculateAnalyticsData } from "../utils/calculators";
 import { fetchAnalytics } from "../api/lifeOsApi";
+import { getAccessToken } from "../utils/auth";
 
 interface Props {
   goals: Goal[];
@@ -34,7 +35,7 @@ export function AnalyticsTab({
 
   useEffect(() => {
     const loadBackendAnalytics = async () => {
-      const accessToken = localStorage.getItem("lifeos_access_token");
+      const accessToken = getAccessToken();
       if (!accessToken) return;
       try {
         const res = await fetchAnalytics();
