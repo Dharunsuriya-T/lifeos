@@ -15,6 +15,11 @@ import type {
   HabitLog,
   SyncRequest,
   HorizonGoal,
+  Timetable,
+  TimetableActivity,
+  WeeklySchedule,
+  TimetableOverride,
+  TimetableAssignment,
 } from '../types/lifeOs';
 
 export function useMobileSync() {
@@ -30,6 +35,11 @@ export function useMobileSync() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitLogs, setHabitLogs] = useState<HabitLog[]>([]);
   const [horizonGoals, setHorizonGoals] = useState<HorizonGoal[]>([]);
+  const [timetables, setTimetables] = useState<Timetable[]>([]);
+  const [timetableActivities, setTimetableActivities] = useState<TimetableActivity[]>([]);
+  const [weeklySchedules, setWeeklySchedules] = useState<WeeklySchedule[]>([]);
+  const [timetableOverrides, setTimetableOverrides] = useState<TimetableOverride[]>([]);
+  const [timetableAssignments, setTimetableAssignments] = useState<TimetableAssignment[]>([]);
 
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
@@ -50,6 +60,13 @@ export function useMobileSync() {
       const storedHabits = await AsyncStorage.getItem('lifeos_habits');
       const storedLogs = await AsyncStorage.getItem('lifeos_habit_logs');
       const storedHorizonGoals = await AsyncStorage.getItem('lifeos_horizon_goals');
+      
+      const storedTimetables = await AsyncStorage.getItem('lifeos_timetables');
+      const storedActivities = await AsyncStorage.getItem('lifeos_timetable_activities');
+      const storedSchedules = await AsyncStorage.getItem('lifeos_weekly_schedules');
+      const storedOverrides = await AsyncStorage.getItem('lifeos_timetable_overrides');
+      const storedAssignments = await AsyncStorage.getItem('lifeos_timetable_assignments');
+      
       const storedLastSync = await AsyncStorage.getItem('lifeos_last_sync_time');
 
       if (storedGoals) setGoals(JSON.parse(storedGoals));
@@ -64,6 +81,13 @@ export function useMobileSync() {
       if (storedHabits) setHabits(JSON.parse(storedHabits));
       if (storedLogs) setHabitLogs(JSON.parse(storedLogs));
       if (storedHorizonGoals) setHorizonGoals(JSON.parse(storedHorizonGoals));
+      
+      if (storedTimetables) setTimetables(JSON.parse(storedTimetables));
+      if (storedActivities) setTimetableActivities(JSON.parse(storedActivities));
+      if (storedSchedules) setWeeklySchedules(JSON.parse(storedSchedules));
+      if (storedOverrides) setTimetableOverrides(JSON.parse(storedOverrides));
+      if (storedAssignments) setTimetableAssignments(JSON.parse(storedAssignments));
+      
       if (storedLastSync) setLastSyncTime(storedLastSync);
     } catch (e) {
       console.error('Failed to load local data', e);
@@ -89,10 +113,21 @@ export function useMobileSync() {
     newHabits: Habit[],
     newLogs: HabitLog[],
     syncTime?: string,
-    newHorizonGoals?: HorizonGoal[]
+    newHorizonGoals?: HorizonGoal[],
+    newTimetables?: Timetable[],
+    newActivities?: TimetableActivity[],
+    newSchedules?: WeeklySchedule[],
+    newOverrides?: TimetableOverride[],
+    newAssignments?: TimetableAssignment[]
   ) => {
     try {
       const horizonToSave = newHorizonGoals !== undefined ? newHorizonGoals : horizonGoals;
+      const timetablesToSave = newTimetables !== undefined ? newTimetables : timetables;
+      const activitiesToSave = newActivities !== undefined ? newActivities : timetableActivities;
+      const schedulesToSave = newSchedules !== undefined ? newSchedules : weeklySchedules;
+      const overridesToSave = newOverrides !== undefined ? newOverrides : timetableOverrides;
+      const assignmentsToSave = newAssignments !== undefined ? newAssignments : timetableAssignments;
+
       await AsyncStorage.multiSet([
         ['lifeos_goals', JSON.stringify(newGoals)],
         ['lifeos_roadmaps', JSON.stringify(newRoadmaps)],
@@ -106,7 +141,13 @@ export function useMobileSync() {
         ['lifeos_habits', JSON.stringify(newHabits)],
         ['lifeos_habit_logs', JSON.stringify(newLogs)],
         ['lifeos_horizon_goals', JSON.stringify(horizonToSave)],
+        ['lifeos_timetables', JSON.stringify(timetablesToSave)],
+        ['lifeos_timetable_activities', JSON.stringify(activitiesToSave)],
+        ['lifeos_weekly_schedules', JSON.stringify(schedulesToSave)],
+        ['lifeos_timetable_overrides', JSON.stringify(overridesToSave)],
+        ['lifeos_timetable_assignments', JSON.stringify(assignmentsToSave)],
       ]);
+      
       if (syncTime) {
         await AsyncStorage.setItem('lifeos_last_sync_time', syncTime);
         setLastSyncTime(syncTime);
@@ -124,6 +165,11 @@ export function useMobileSync() {
       setHabits(newHabits);
       setHabitLogs(newLogs);
       setHorizonGoals(horizonToSave);
+      setTimetables(timetablesToSave);
+      setTimetableActivities(activitiesToSave);
+      setWeeklySchedules(schedulesToSave);
+      setTimetableOverrides(overridesToSave);
+      setTimetableAssignments(assignmentsToSave);
     } catch (e) {
       console.error('Failed to save data locally', e);
     }
@@ -155,13 +201,29 @@ export function useMobileSync() {
         journals: filterUpdated(journals),
         habits: filterUpdated(habits),
         habitLogs: filterUpdated(habitLogs),
+        timetables: filterUpdated(timetables),
+        timetableActivities: filterUpdated(timetableActivities),
+        weeklySchedules: filterUpdated(weeklySchedules),
+        timetableOverrides: filterUpdated(timetableOverrides),
+        timetableAssignments: filterUpdated(timetableAssignments),
       };
 
       const response = await syncWithServer(requestPayload);
 
-      const mergeLists = <T extends { id: string }>(localList: T[], serverList: T[]): T[] => {
+      const mergeLists = <T extends { id: string; updatedAt?: string; createdAt?: string }>(localList: T[], serverList: T[]): T[] => {
         const mergedMap = new Map(localList.map((item) => [item.id, item]));
-        serverList.forEach((item) => mergedMap.set(item.id, item));
+        serverList.forEach((serverItem) => {
+          const localItem = mergedMap.get(serverItem.id);
+          if (!localItem) {
+            mergedMap.set(serverItem.id, serverItem);
+          } else {
+            const localTime = localItem.updatedAt || localItem.createdAt || '';
+            const serverTime = serverItem.updatedAt || serverItem.createdAt || '';
+            if (serverTime > localTime) {
+              mergedMap.set(serverItem.id, serverItem);
+            }
+          }
+        });
         return Array.from(mergedMap.values());
       };
 
@@ -176,6 +238,11 @@ export function useMobileSync() {
       const updatedJournals = mergeLists(journals, response.journals);
       const updatedHabits = mergeLists(habits, response.habits);
       const updatedLogs = mergeLists(habitLogs, response.habitLogs);
+      const updatedTimetables = mergeLists(timetables, response.timetables || []);
+      const updatedActivities = mergeLists(timetableActivities, response.timetableActivities || []);
+      const updatedSchedules = mergeLists(weeklySchedules, response.weeklySchedules || []);
+      const updatedOverrides = mergeLists(timetableOverrides, response.timetableOverrides || []);
+      const updatedAssignments = mergeLists(timetableAssignments, response.timetableAssignments || []);
 
       await saveAllLocal(
         updatedGoals,
@@ -189,7 +256,13 @@ export function useMobileSync() {
         updatedJournals,
         updatedHabits,
         updatedLogs,
-        response.syncTime
+        response.syncTime,
+        horizonGoals,
+        updatedTimetables,
+        updatedActivities,
+        updatedSchedules,
+        updatedOverrides,
+        updatedAssignments
       );
 
       setSyncStatus('synced');
@@ -197,7 +270,7 @@ export function useMobileSync() {
       console.error('Sync failed, operating in offline-first mode', e);
       setSyncStatus('error');
     }
-  }, [goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs]);
+  }, [goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs, timetables, timetableActivities, weeklySchedules, timetableOverrides, timetableAssignments]);
 
   const saveGoal = async (goal: Goal) => {
     const updated = {
@@ -305,6 +378,32 @@ export function useMobileSync() {
     );
   };
 
+  const saveNote = async (note: Note) => {
+    const updated = {
+      ...note,
+      id: note.id || 'note_' + Math.random().toString(36).substr(2, 9),
+      updatedAt: new Date().toISOString(),
+      createdAt: note.createdAt || new Date().toISOString(),
+    };
+    const newNotes = notes.some((n) => n.id === updated.id)
+      ? notes.map((n) => (n.id === updated.id ? updated : n))
+      : [...notes, updated];
+
+    await saveAllLocal(
+      goals,
+      roadmaps,
+      roadmapNodes,
+      tasks,
+      projects,
+      projectMilestones,
+      learningItems,
+      newNotes,
+      journals,
+      habits,
+      habitLogs
+    );
+  };
+
   const saveHabit = async (habit: Habit, logs?: HabitLog[]) => {
     const updatedHabit = {
       ...habit,
@@ -346,8 +445,180 @@ export function useMobileSync() {
     );
   };
 
+  const saveTimetable = async (timetable: Timetable, activities: TimetableActivity[]) => {
+    const updatedTimetable = {
+      ...timetable,
+      id: timetable.id || 'timetable_' + Math.random().toString(36).substr(2, 9),
+      updatedAt: new Date().toISOString(),
+      createdAt: timetable.createdAt || new Date().toISOString(),
+    };
+
+    const newTimetables = timetables.some((t) => t.id === updatedTimetable.id)
+      ? timetables.map((t) => (t.id === updatedTimetable.id ? updatedTimetable : t))
+      : [...timetables, updatedTimetable];
+
+    const updatedActivities = activities.map((act) => ({
+      ...act,
+      id: act.id || 'activity_' + Math.random().toString(36).substr(2, 9),
+      timetableId: updatedTimetable.id,
+      updatedAt: new Date().toISOString(),
+      createdAt: act.createdAt || new Date().toISOString(),
+    }));
+
+    const filteredActivities = timetableActivities.filter((act) => act.timetableId !== updatedTimetable.id);
+    const newActivities = [...filteredActivities, ...updatedActivities];
+
+    await saveAllLocal(
+      goals,
+      roadmaps,
+      roadmapNodes,
+      tasks,
+      projects,
+      projectMilestones,
+      learningItems,
+      notes,
+      journals,
+      habits,
+      habitLogs,
+      undefined,
+      horizonGoals,
+      newTimetables,
+      newActivities
+    );
+  };
+
+  const saveRoadmap = async (roadmap: Roadmap, nodes: RoadmapNode[]) => {
+    const updatedRoadmap = {
+      ...roadmap,
+      updatedAt: new Date().toISOString(),
+    };
+    const otherRoadmaps = roadmaps.filter((r) => r.id !== roadmap.id);
+    const newRoadmaps = [...otherRoadmaps, updatedRoadmap];
+
+    const otherNodes = roadmapNodes.filter((n) => n.roadmapId !== roadmap.id);
+    const newNodes = [...otherNodes, ...nodes];
+
+    await saveAllLocal(
+      goals,
+      newRoadmaps,
+      newNodes,
+      tasks,
+      projects,
+      projectMilestones,
+      learningItems,
+      notes,
+      journals,
+      habits,
+      habitLogs,
+      undefined,
+      horizonGoals,
+      timetables,
+      timetableActivities,
+      weeklySchedules,
+      timetableOverrides
+    );
+  };
+
+  const saveWeeklySchedule = async (schedule: WeeklySchedule) => {
+    const updated = {
+      ...schedule,
+      id: schedule.id || 'ws_' + Math.random().toString(36).substr(2, 9),
+      updatedAt: new Date().toISOString(),
+      createdAt: schedule.createdAt || new Date().toISOString(),
+    };
+
+    const filteredSchedules = weeklySchedules.filter((ws) => ws.dayOfWeek !== updated.dayOfWeek && ws.id !== updated.id);
+    const newSchedules = [...filteredSchedules, updated];
+
+    await saveAllLocal(
+      goals,
+      roadmaps,
+      roadmapNodes,
+      tasks,
+      projects,
+      projectMilestones,
+      learningItems,
+      notes,
+      journals,
+      habits,
+      habitLogs,
+      undefined,
+      horizonGoals,
+      timetables,
+      timetableActivities,
+      newSchedules
+    );
+  };
+
+  const saveTimetableOverride = async (override: TimetableOverride) => {
+    const updated = {
+      ...override,
+      id: override.id || 'override_' + Math.random().toString(36).substr(2, 9),
+      updatedAt: new Date().toISOString(),
+      createdAt: override.createdAt || new Date().toISOString(),
+    };
+
+    const newOverrides = timetableOverrides.some((o) => o.id === updated.id || o.overrideDate === updated.overrideDate)
+      ? timetableOverrides.map((o) => (o.id === updated.id || o.overrideDate === updated.overrideDate ? updated : o))
+      : [...timetableOverrides, updated];
+
+    await saveAllLocal(
+      goals,
+      roadmaps,
+      roadmapNodes,
+      tasks,
+      projects,
+      projectMilestones,
+      learningItems,
+      notes,
+      journals,
+      habits,
+      habitLogs,
+      undefined,
+      horizonGoals,
+      timetables,
+      timetableActivities,
+      weeklySchedules,
+      newOverrides
+    );
+  };
+
+  const saveTimetableAssignment = async (assignment: TimetableAssignment) => {
+    const updated = {
+      ...assignment,
+      id: assignment.id || 'assignment_' + Math.random().toString(36).substr(2, 9),
+      updatedAt: new Date().toISOString(),
+      createdAt: assignment.createdAt || new Date().toISOString(),
+    };
+
+    const newAssignments = timetableAssignments.some((a) => a.id === updated.id)
+      ? timetableAssignments.map((a) => (a.id === updated.id ? updated : a))
+      : [...timetableAssignments, updated];
+
+    await saveAllLocal(
+      goals,
+      roadmaps,
+      roadmapNodes,
+      tasks,
+      projects,
+      projectMilestones,
+      learningItems,
+      notes,
+      journals,
+      habits,
+      habitLogs,
+      undefined,
+      horizonGoals,
+      timetables,
+      timetableActivities,
+      weeklySchedules,
+      timetableOverrides,
+      newAssignments
+    );
+  };
+
   const deleteEntity = async (
-    type: 'goals' | 'roadmaps' | 'tasks' | 'projects' | 'learningItems' | 'notes' | 'journals' | 'habits' | 'horizonGoals',
+    type: 'goals' | 'roadmaps' | 'tasks' | 'projects' | 'learningItems' | 'notes' | 'journals' | 'habits' | 'horizonGoals' | 'timetables' | 'timetableOverrides' | 'timetableAssignments',
     id: string
   ) => {
     if (type === 'goals') await saveAllLocal(goals.filter(g => g.id !== id), roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs);
@@ -359,7 +630,45 @@ export function useMobileSync() {
     if (type === 'journals') await saveAllLocal(goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals.filter(j => j.id !== id), habits, habitLogs);
     if (type === 'habits') await saveAllLocal(goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits.filter(h => h.id !== id), habitLogs.filter(l => l.habitId !== id));
     if (type === 'horizonGoals') await saveAllLocal(goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs, undefined, horizonGoals.filter(h => h.id !== id));
+    
+    if (type === 'timetables') {
+      const newTimetables = timetables.filter((t) => t.id !== id);
+      const newActivities = timetableActivities.filter((act) => act.timetableId !== id);
+      const newSchedules = weeklySchedules.filter((ws) => ws.timetableId !== id);
+      const newOverrides = timetableOverrides.filter((o) => o.timetableId !== id);
+      const newAssignments = timetableAssignments.filter((a) => a.timetableId !== id);
+      await saveAllLocal(goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs, undefined, horizonGoals, newTimetables, newActivities, newSchedules, newOverrides, newAssignments);
+    }
+    if (type === 'timetableOverrides') {
+      const newOverrides = timetableOverrides.filter((o) => o.id !== id);
+      await saveAllLocal(goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs, undefined, horizonGoals, timetables, timetableActivities, weeklySchedules, newOverrides);
+    }
+    if (type === 'timetableAssignments') {
+      const newAssignments = timetableAssignments.filter((a) => a.id !== id);
+      await saveAllLocal(goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, learningItems, notes, journals, habits, habitLogs, undefined, horizonGoals, timetables, timetableActivities, weeklySchedules, timetableOverrides, newAssignments);
+    }
   };
+
+  const clearAllData = useCallback(() => {
+    setGoals([]);
+    setRoadmaps([]);
+    setRoadmapNodes([]);
+    setTasks([]);
+    setProjects([]);
+    setProjectMilestones([]);
+    setLearningItems([]);
+    setNotes([]);
+    setJournals([]);
+    setHabits([]);
+    setHabitLogs([]);
+    setHorizonGoals([]);
+    setTimetables([]);
+    setTimetableActivities([]);
+    setWeeklySchedules([]);
+    setTimetableOverrides([]);
+    setTimetableAssignments([]);
+    setLastSyncTime(null);
+  }, []);
 
   return {
     goals,
@@ -374,6 +683,11 @@ export function useMobileSync() {
     habits,
     habitLogs,
     horizonGoals,
+    timetables,
+    timetableActivities,
+    weeklySchedules,
+    timetableOverrides,
+    timetableAssignments,
     syncStatus,
     lastSyncTime,
     isLoading,
@@ -381,8 +695,15 @@ export function useMobileSync() {
     saveGoal,
     saveTask,
     saveJournal,
+    saveNote,
     saveHabit,
     saveHorizonGoal,
+    saveTimetable,
+    saveWeeklySchedule,
+    saveTimetableOverride,
+    saveTimetableAssignment,
     deleteEntity,
+    saveRoadmap,
+    clearAllData,
   };
 }

@@ -13,6 +13,10 @@ public record NoteDto(
     String title,
     String content,
     String category,
+    boolean isArchived,
+    boolean isPinned,
+    boolean isFavorite,
+    String tags,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {}

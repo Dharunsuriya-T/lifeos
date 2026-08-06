@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Switch } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { Task, Goal } from '../types/lifeOs';
+import { useTheme } from '../hooks/ThemeContext';
 
 interface Props {
   sync: any;
+  navigation: any;
 }
 
 const PRIORITIES: Array<Task['priority']> = ['LOW', 'MEDIUM', 'HIGH'];
 
-export default function TasksScreen({ sync }: Props) {
+export default function TasksScreen({ sync, navigation }: Props) {
   const { tasks, goals, saveTask, deleteEntity } = sync;
 
   const [activeTab, setActiveTab] = useState<Task['status']>('TODO');
@@ -20,6 +23,15 @@ export default function TasksScreen({ sync }: Props) {
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<Task['priority']>('MEDIUM');
   const [goalId, setGoalId] = useState<string>('');
+  const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('12:00');
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [recurrencePattern, setRecurrencePattern] = useState('DAILY');
+  const [estimatedTime, setEstimatedTime] = useState('0');
+  const [actualTime, setActualTime] = useState('0');
+  const [lifeArea, setLifeArea] = useState('Personal Development');
+  const [status, setStatus] = useState<Task['status']>('TODO');
+  const [advancedModalVisible, setAdvancedModalVisible] = useState(false);
 
   const handleOpenAdd = () => {
     setEditingTask(null);
@@ -27,6 +39,14 @@ export default function TasksScreen({ sync }: Props) {
     setDescription('');
     setPriority('MEDIUM');
     setGoalId('');
+    setDueDate('');
+    setDueTime('12:00');
+    setIsRecurring(false);
+    setRecurrencePattern('DAILY');
+    setEstimatedTime('0');
+    setActualTime('0');
+    setLifeArea('Personal Development');
+    setStatus('TODO');
     setModalVisible(true);
   };
 
@@ -36,6 +56,14 @@ export default function TasksScreen({ sync }: Props) {
     setDescription(task.description || '');
     setPriority(task.priority || 'MEDIUM');
     setGoalId(task.goalId || '');
+    setDueDate(task.dueDate ? task.dueDate.split('T')[0] : '');
+    setDueTime(task.dueDate && task.dueDate.split('T').length > 1 ? task.dueDate.split('T')[1].slice(0, 5) : '12:00');
+    setIsRecurring(task.isRecurring || false);
+    setRecurrencePattern(task.recurrencePattern || 'DAILY');
+    setEstimatedTime(String(task.estimatedTime || 0));
+    setActualTime(String(task.actualTime || 0));
+    setLifeArea(task.lifeArea || 'Personal Development');
+    setStatus(task.status || 'TODO');
     setModalVisible(true);
   };
 
@@ -44,15 +72,17 @@ export default function TasksScreen({ sync }: Props) {
 
     const taskData: Task = {
       id: editingTask?.id || 'task_' + Math.random().toString(36).substr(2, 9),
-      title,
-      description,
+      title: title.trim(),
+      description: description.trim(),
       priority,
-      status: editingTask?.status || 'TODO',
+      status: status || 'TODO',
+      dueDate: dueDate ? `${dueDate}T${dueTime || '12:00'}:00` : undefined,
+      isRecurring,
+      recurrencePattern: isRecurring ? recurrencePattern : undefined,
+      estimatedTime: parseInt(estimatedTime, 10) || 0,
+      actualTime: parseInt(actualTime, 10) || 0,
+      lifeArea: lifeArea || 'Personal Development',
       goalId: goalId || undefined,
-      isRecurring: false,
-      estimatedTime: 0,
-      actualTime: 0,
-      lifeArea: editingTask?.lifeArea || 'Career',
       createdAt: editingTask?.createdAt,
       updatedAt: new Date().toISOString(),
     };
@@ -89,17 +119,23 @@ export default function TasksScreen({ sync }: Props) {
     return '#10b981';
   };
 
+  const { colors } = useTheme();
+  const styles = getStyles(colors);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.surfaceBorder }]}>
         <View>
-          <Text style={styles.title}>Tasks System</Text>
-          <Text style={styles.subtext}>Organize your personal action list.</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Tasks System</Text>
+          <Text style={[styles.subtext, { color: colors.textMuted }]}>Organize your personal action list.</Text>
         </View>
-        <TouchableOpacity style={styles.addButton} onPress={handleOpenAdd}>
-          <Text style={styles.addButtonText}>+ New</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TouchableOpacity style={[styles.addButton, { backgroundColor: colors.primary }]} onPress={handleOpenAdd}>
+            <Text style={styles.addButtonText}>+ New</Text>
+          </TouchableOpacity>
+
+        </View>
       </View>
 
       {/* Tabs */}
@@ -120,7 +156,7 @@ export default function TasksScreen({ sync }: Props) {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {filteredTasks.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>📋 No tasks in this column.</Text>
+            <Text style={styles.emptyText}>No tasks in this column.</Text>
           </View>
         ) : (
           filteredTasks.map((task: Task) => {
@@ -136,6 +172,11 @@ export default function TasksScreen({ sync }: Props) {
                       {task.title}
                     </Text>
                     {task.description ? <Text style={styles.taskDesc}>{task.description}</Text> : null}
+                    {task.dueDate ? (
+                      <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 4 }}>
+                        Due: {new Date(task.dueDate).toLocaleDateString()}
+                      </Text>
+                    ) : null}
                   </View>
                   <TouchableOpacity 
                     style={[styles.cycleBtn, { borderColor: getPriorityColor(task.priority) }]}
@@ -149,7 +190,7 @@ export default function TasksScreen({ sync }: Props) {
 
                 {goal || task.priority ? (
                   <View style={styles.cardFooter}>
-                    {goal ? <Text style={styles.goalTag}>🎯 {goal.title}</Text> : null}
+                    {goal ? <Text style={styles.goalTag}>{goal.title}</Text> : null}
                     <Text style={[styles.priorityTag, { color: getPriorityColor(task.priority) }]}>
                       {task.priority}
                     </Text>
@@ -168,38 +209,36 @@ export default function TasksScreen({ sync }: Props) {
         )}
       </ScrollView>
 
-      {/* Add/Edit Modal */}
+      {/* Basic Task Details Modal */}
       <Modal visible={modalVisible} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{editingTask ? 'Edit Task' : 'New Task'}</Text>
 
             <View style={styles.formGroup}>
-              <Text style={styles.label}>Task Title</Text>
+              <Text style={[styles.label, { color: colors.text }]}>Task Title</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { borderColor: colors.surfaceBorder, color: colors.text }]}
                 value={title}
                 onChangeText={setTitle}
                 placeholder="e.g. Write project specifications"
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.textMuted}
               />
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={styles.label}>Description</Text>
+              <Text style={[styles.label, { color: colors.text }]}>Due Date (YYYY-MM-DD)</Text>
               <TextInput
-                style={[styles.input, { height: 60 }]}
-                multiline
-                numberOfLines={3}
-                value={description}
-                onChangeText={setDescription}
-                placeholder="Details about the task..."
-                placeholderTextColor="#64748b"
+                style={[styles.input, { borderColor: colors.surfaceBorder, color: colors.text }]}
+                value={dueDate}
+                onChangeText={setDueDate}
+                placeholder="e.g. 2026-08-15"
+                placeholderTextColor={colors.textMuted}
               />
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={styles.label}>Priority</Text>
+              <Text style={[styles.label, { color: colors.text }]}>Priority</Text>
               <View style={styles.pickerRow}>
                 {PRIORITIES.map(p => (
                   <TouchableOpacity
@@ -215,30 +254,12 @@ export default function TasksScreen({ sync }: Props) {
               </View>
             </View>
 
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Link to Goal (Optional)</Text>
-              <ScrollView style={styles.goalsScroll} nestedScrollEnabled>
-                <TouchableOpacity
-                  style={[styles.goalSelectBtn, goalId === '' && styles.goalSelectBtnActive]}
-                  onPress={() => setGoalId('')}
-                >
-                  <Text style={[styles.goalSelectText, goalId === '' && styles.goalSelectTextActive]}>
-                    No linked goal
-                  </Text>
-                </TouchableOpacity>
-                {goals.map((g: Goal) => (
-                  <TouchableOpacity
-                    key={g.id}
-                    style={[styles.goalSelectBtn, goalId === g.id && styles.goalSelectBtnActive]}
-                    onPress={() => setGoalId(g.id)}
-                  >
-                    <Text style={[styles.goalSelectText, goalId === g.id && styles.goalSelectTextActive]} numberOfLines={1}>
-                      🎯 {g.title}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
+            <TouchableOpacity 
+              style={{ paddingVertical: 12, alignItems: 'center', marginVertical: 8, borderWidth: 1, borderColor: colors.primary, borderRadius: 8 }} 
+              onPress={() => setAdvancedModalVisible(true)}
+            >
+              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13.5 }}>Advanced Settings</Text>
+            </TouchableOpacity>
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
@@ -251,14 +272,151 @@ export default function TasksScreen({ sync }: Props) {
           </View>
         </View>
       </Modal>
+
+      {/* Advanced Settings Bottom Sheet Modal */}
+      <Modal visible={advancedModalVisible} transparent animationType="slide" onRequestClose={() => setAdvancedModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxHeight: '80%' }]}>
+            <Text style={styles.modalTitle}>Advanced Settings</Text>
+            
+            <ScrollView contentContainerStyle={{ gap: 16 }} nestedScrollEnabled>
+              <View style={styles.formGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Description</Text>
+                <TextInput
+                  style={[styles.input, { height: 60, color: colors.text }]}
+                  multiline
+                  numberOfLines={3}
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="Details about the task..."
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Status</Text>
+                <View style={styles.pickerRow}>
+                  {(['TODO', 'IN_PROGRESS', 'DONE'] as Task['status'][]).map(s => (
+                    <TouchableOpacity
+                      key={s}
+                      style={[styles.pickerBtn, status === s && styles.pickerBtnActive]}
+                      onPress={() => setStatus(s)}
+                    >
+                      <Text style={[styles.pickerBtnText, status === s && styles.pickerBtnTextActive]}>
+                        {s.replace('_', ' ')}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Life Area / Category</Text>
+                <TextInput
+                  style={[styles.input, { color: colors.text }]}
+                  value={lifeArea}
+                  onChangeText={setLifeArea}
+                  placeholder="e.g. Work, Health, Personal"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Estimated Time (minutes)</Text>
+                <TextInput
+                  style={[styles.input, { color: colors.text }]}
+                  keyboardType="numeric"
+                  value={estimatedTime}
+                  onChangeText={setEstimatedTime}
+                  placeholder="0"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Actual Time Spent (minutes)</Text>
+                <TextInput
+                  style={[styles.input, { color: colors.text }]}
+                  keyboardType="numeric"
+                  value={actualTime}
+                  onChangeText={setActualTime}
+                  placeholder="0"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+
+              <View style={[styles.formGroup, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 8 }]}>
+                <Text style={[styles.label, { color: colors.text, marginBottom: 0 }]}>Recurring Task</Text>
+                <Switch
+                  value={isRecurring}
+                  onValueChange={setIsRecurring}
+                  trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
+                  thumbColor={isRecurring ? colors.accent : colors.textMuted}
+                />
+              </View>
+
+              {isRecurring && (
+                <View style={styles.formGroup}>
+                  <Text style={[styles.label, { color: colors.text }]}>Recurrence Pattern</Text>
+                  <View style={styles.pickerRow}>
+                    {['DAILY', 'WEEKLY', 'MONTHLY'].map(pat => (
+                      <TouchableOpacity
+                        key={pat}
+                        style={[styles.pickerBtn, recurrencePattern === pat && styles.pickerBtnActive]}
+                        onPress={() => setRecurrencePattern(pat)}
+                      >
+                        <Text style={[styles.pickerBtnText, recurrencePattern === pat && styles.pickerBtnTextActive]}>
+                          {pat}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.formGroup}>
+                <Text style={[styles.label, { color: colors.text }]}>Link to Goal (Optional)</Text>
+                <ScrollView style={[styles.goalsScroll, { height: 100 }]} nestedScrollEnabled>
+                  <TouchableOpacity
+                    style={[styles.goalSelectBtn, goalId === '' && styles.goalSelectBtnActive]}
+                    onPress={() => setGoalId('')}
+                  >
+                    <Text style={[styles.goalSelectText, goalId === '' && styles.goalSelectTextActive]}>
+                      No linked goal
+                    </Text>
+                  </TouchableOpacity>
+                  {goals.map((g: Goal) => (
+                    <TouchableOpacity
+                      key={g.id}
+                      style={[styles.goalSelectBtn, goalId === g.id && styles.goalSelectBtnActive]}
+                      onPress={() => setGoalId(g.id)}
+                    >
+                      <Text style={[styles.goalSelectText, goalId === g.id && styles.goalSelectTextActive]} numberOfLines={1}>
+                        Goal: {g.title}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity 
+              style={[styles.saveBtn, { width: '100%', marginTop: 16 }]} 
+              onPress={() => setAdvancedModalVisible(false)}
+            >
+              <Text style={styles.saveBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
   },
   header: {
     flexDirection: 'row',
@@ -267,20 +425,20 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 40,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: colors.surfaceBorder,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   subtext: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     marginTop: 2,
   },
   addButton: {
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
@@ -292,7 +450,7 @@ const styles = StyleSheet.create({
   },
   tabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     padding: 6,
     marginHorizontal: 20,
     marginTop: 16,
@@ -305,17 +463,17 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   tabBtnActive: {
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
   },
   tabText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     fontWeight: 'bold',
   },
   tabTextActive: {
-    color: '#6366f1',
+    color: colors.primary,
   },
   scrollContent: {
     padding: 20,
@@ -327,13 +485,13 @@ const styles = StyleSheet.create({
     paddingVertical: 80,
   },
   emptyText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 14,
   },
   taskCard: {
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 14,
     padding: 16,
     gap: 12,
@@ -351,25 +509,25 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: '#94a3b8',
+    borderColor: colors.textMuted,
   },
   checkboxChecked: {
     width: 18,
     height: 18,
     borderRadius: 4,
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
   },
   taskTitle: {
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 15,
     fontWeight: '600',
   },
   taskTitleDone: {
     textDecorationLine: 'line-through',
-    color: '#64748b',
+    color: colors.textMuted,
   },
   taskDesc: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     marginTop: 2,
   },
@@ -387,12 +545,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: colors.surfaceBorder,
     paddingTop: 10,
     gap: 8,
   },
   goalTag: {
-    color: '#ec4899',
+    color: colors.primary,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -404,7 +562,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   actionText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -416,9 +574,9 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '90%',
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 20,
     padding: 24,
     gap: 16,
@@ -426,7 +584,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
     marginBottom: 8,
   },
   formGroup: {
@@ -435,16 +593,16 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: colors.text,
   },
   input: {
     height: 40,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 8,
     paddingHorizontal: 12,
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 14,
   },
   pickerRow: {
@@ -454,19 +612,19 @@ const styles = StyleSheet.create({
   pickerBtn: {
     flex: 1,
     height: 32,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 6,
     justifyContent: 'center',
     alignItems: 'center',
   },
   pickerBtnActive: {
-    backgroundColor: '#6366f1',
-    borderColor: '#6366f1',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   pickerBtnText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -475,25 +633,25 @@ const styles = StyleSheet.create({
   },
   goalsScroll: {
     maxHeight: 100,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
   },
   goalSelectBtn: {
     padding: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: colors.surfaceBorder,
   },
   goalSelectBtnActive: {
-    backgroundColor: 'rgba(168, 85, 247, 0.15)',
+    backgroundColor: colors.primaryLight,
   },
   goalSelectText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
   },
   goalSelectTextActive: {
-    color: '#6366f1',
+    color: colors.primary,
     fontWeight: 'bold',
   },
   modalActions: {
@@ -508,11 +666,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   cancelBtnText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontWeight: '600',
   },
   saveBtn: {
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,

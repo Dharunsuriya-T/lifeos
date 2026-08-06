@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import type { Goal, Roadmap, RoadmapNode, Task, Note, Habit } from "../types/lifeOs";
-import { calculateNodeProgress, getLocalDateStr, isValidDateStr } from "../utils/calculators";
+import { calculateNodeProgress, calculateRoadmapProgress, getLocalDateStr, isValidDateStr } from "../utils/calculators";
 import { MARKETPLACE_TEMPLATES } from "./RoadmapsTab";
 import { useFeedback } from "../hooks/useFeedback";
 
@@ -71,9 +71,37 @@ export function GoalWorkspace({
   const [editingNodeDeadline, setEditingNodeDeadline] = useState("");
   const [editingNodeStatus, setEditingNodeStatus] = useState<RoadmapNode["status"]>("NOT_STARTED");
 
-  // Find the roadmap for this goal
-  const roadmap = roadmaps.find((r) => r.goalId === goal.id);
+  const [currentRoadmapId, setCurrentRoadmapId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCurrentRoadmapId(null);
+  }, [goal.id]);
+
+  // Find the active roadmap (supports nesting)
+  const mainRoadmap = roadmaps.find((r) => r.goalId === goal.id && !r.parentRoadmapNodeId);
+  const roadmap = currentRoadmapId ? roadmaps.find((r) => r.id === currentRoadmapId) : mainRoadmap;
   const activeNodes = roadmap ? roadmapNodes.filter((n) => n.roadmapId === roadmap.id) : [];
+
+  const breadcrumbs = useMemo(() => {
+    const list: { id: string | null; title: string }[] = [];
+    let rm: Roadmap | undefined = roadmap;
+    while (rm) {
+      const currentRm = rm;
+      if (currentRm.parentRoadmapNodeId) {
+        const parentNode = roadmapNodes.find((n) => n.id === currentRm.parentRoadmapNodeId);
+        if (parentNode) {
+          list.unshift({ id: currentRm.id, title: parentNode.title });
+          rm = roadmaps.find((r) => r.id === parentNode.roadmapId);
+        } else {
+          break;
+        }
+      } else {
+        list.unshift({ id: currentRm.id, title: "Root" });
+        break;
+      }
+    }
+    return list;
+  }, [roadmap, roadmaps, roadmapNodes]);
 
   // Update inline form fields when selectedNode changes
   useEffect(() => {
@@ -293,9 +321,10 @@ export function GoalWorkspace({
       return;
     }
 
-    const todayStr = getLocalDateStr();
-    if (editingNodeDeadline && editingNodeDeadline < todayStr && editingNodeStatus !== "COMPLETED") {
-      showToast("Warning: Milestone target date is set in the past.", "info");
+    const rmCreatedDate = roadmap.createdAt ? roadmap.createdAt.split("T")[0] : getLocalDateStr();
+    if (editingNodeDeadline && editingNodeDeadline < rmCreatedDate) {
+      showToast(`Milestone target date cannot be before the roadmap creation date (${rmCreatedDate}).`, "error");
+      return;
     }
 
     const updated: RoadmapNode = {
@@ -482,7 +511,7 @@ export function GoalWorkspace({
   // Render Roadmap View Step
   // Render Roadmap View Step
   const renderRoadmapNode = (node: RoadmapNode, index: number) => {
-    const nodeProgress = calculateNodeProgress(node.id, activeNodes, tasks);
+    const nodeProgress = calculateNodeProgress(node.id, roadmapNodes, tasks, roadmaps);
 
     return (
       <div key={node.id} style={{ position: "relative", width: "100%" }}>
@@ -526,9 +555,45 @@ export function GoalWorkspace({
           onClick={() => setSelectedNode(node)}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase" }}>
-              Step {index + 1}
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }} onClick={(e) => e.stopPropagation()}>
+              <button
+                style={{
+                  width: "18px",
+                  height: "18px",
+                  borderRadius: "50%",
+                  border: node.status === "COMPLETED" ? "2px solid var(--success)" : "2px solid var(--text-muted)",
+                  backgroundColor: node.status === "COMPLETED" ? "var(--success)" : "transparent",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  padding: 0,
+                  margin: 0,
+                  outline: "none",
+                  transition: "var(--transition)",
+                }}
+                onClick={() => {
+                  const nextStatus = node.status === "COMPLETED" ? "NOT_STARTED" : "COMPLETED";
+                  const updated: RoadmapNode = {
+                    ...node,
+                    status: nextStatus,
+                    updatedAt: new Date().toISOString(),
+                  };
+                  const newNodes = activeNodes.map((n) => (n.id === node.id ? updated : n));
+                  saveRoadmap(roadmap!, newNodes);
+                }}
+                title={node.status === "COMPLETED" ? "Mark incomplete" : "Mark completed"}
+              >
+                {node.status === "COMPLETED" && (
+                  <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
+              </button>
+              <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase" }}>
+                Step {index + 1}
+              </span>
+            </div>
             <div style={{ display: "flex", gap: "10px", alignItems: "center" }} onClick={(e) => e.stopPropagation()}>
               <select
                 className="select"
@@ -677,7 +742,7 @@ export function GoalWorkspace({
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <span style={{ fontWeight: "600", fontSize: "14px", color: "var(--text)" }}>Step: {node.title}</span>
           <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-            ({calculateNodeProgress(node.id, activeNodes, tasks)}%)
+            ({calculateNodeProgress(node.id, roadmapNodes, tasks, roadmaps)}%)
           </span>
           <button
             className="btn"
@@ -732,10 +797,6 @@ export function GoalWorkspace({
       </div>
     );
   };
-
-  // Progress metrics calculation
-  const totalSteps = activeNodes.length;
-  const completedSteps = activeNodes.filter((n) => n.status === "COMPLETED").length;
 
   const goalTasks = tasks.filter((t) => t.goalId === goal.id);
   const totalMilestones = goalTasks.filter((t) => t.title.startsWith("[Milestone]")).length;
@@ -795,6 +856,9 @@ export function GoalWorkspace({
         title: newResourceTitle.trim(),
         content: newResourceContent,
         category: newResourceCategory.trim() || "Unclassified",
+        isArchived: false,
+        isPinned: false,
+        isFavorite: false,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
@@ -966,7 +1030,7 @@ export function GoalWorkspace({
     const nodeTasks = tasks.filter((t) => t.roadmapNodeId === selectedNode.id);
     const nodeMilestones = nodeTasks.filter((t) => t.title.startsWith("[Milestone]"));
 
-    const nodeProgress = calculateNodeProgress(selectedNode.id, activeNodes, tasks);
+    const nodeProgress = calculateNodeProgress(selectedNode.id, roadmapNodes, tasks, roadmaps);
 
     return (
       <div className="workspace-fullscreen">
@@ -1076,6 +1140,87 @@ export function GoalWorkspace({
                   </span>
                 )}
               </div>
+            </div>
+
+            {/* 1b. Nested Sub-Roadmap */}
+            <div className="card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "16px" }}>
+              <h3 style={{ fontSize: "16px", fontWeight: "700", borderBottom: "1px solid var(--surface-border)", paddingBottom: "10px", margin: "0" }}>Nested Sub-Roadmap</h3>
+              <p style={{ color: "var(--text-muted)", fontSize: "13px", margin: 0, lineHeight: "1.4" }}>
+                Optionally contain a nested, independent roadmap inside this milestone step to track sub-plans.
+              </p>
+              {(() => {
+                const subRoadmap = roadmaps.find(r => r.parentRoadmapNodeId === selectedNode.id);
+                if (subRoadmap) {
+                  return (
+                    <button 
+                      className="btn btn-primary" 
+                      style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
+                      onClick={() => {
+                        // Auto-save edited values first
+                        const updated: RoadmapNode = {
+                          ...selectedNode,
+                          title: editingNodeTitle || selectedNode.title,
+                          description: editingNodeDesc || selectedNode.description,
+                          resources: editingNodeResources || selectedNode.resources,
+                          deadline: editingNodeDeadline || selectedNode.deadline,
+                          status: editingNodeStatus || selectedNode.status,
+                          updatedAt: new Date().toISOString()
+                        };
+                        const parentNodes = activeNodes.map((n) => (n.id === selectedNode.id ? updated : n));
+                        saveRoadmap(roadmap!, parentNodes);
+
+                        setCurrentRoadmapId(subRoadmap.id);
+                        setSelectedNode(null); // Close sidebar details
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                      </svg>
+                      Open Sub-Roadmap
+                    </button>
+                  );
+                } else {
+                  return (
+                    <button 
+                      className="btn btn-secondary" 
+                      style={{ width: "100%", borderStyle: "dashed", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
+                      onClick={() => {
+                        // Auto-save edited values first
+                        const updated: RoadmapNode = {
+                          ...selectedNode,
+                          title: editingNodeTitle || selectedNode.title,
+                          description: editingNodeDesc || selectedNode.description,
+                          resources: editingNodeResources || selectedNode.resources,
+                          deadline: editingNodeDeadline || selectedNode.deadline,
+                          status: editingNodeStatus || selectedNode.status,
+                          updatedAt: new Date().toISOString()
+                        };
+                        const parentNodes = activeNodes.map((n) => (n.id === selectedNode.id ? updated : n));
+                        saveRoadmap(roadmap!, parentNodes);
+
+                        const subId = 'rm_' + Math.random().toString(36).substr(2, 9);
+                        saveRoadmap({
+                          id: subId,
+                          goalId: goal.id,
+                          parentRoadmapNodeId: selectedNode.id,
+                          title: `${editingNodeTitle || selectedNode.title} Sub-Roadmap`,
+                          description: `Milestones for step: ${editingNodeTitle || selectedNode.title}`,
+                          isTemplate: false,
+                          isPublic: false
+                        }, []);
+                        setCurrentRoadmapId(subId);
+                        setSelectedNode(null);
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <line x1="5" y1="12" x2="19" y2="12"/>
+                      </svg>
+                      Create Sub-Roadmap
+                    </button>
+                  );
+                }
+              })()}
             </div>
 
             {/* 2. Node Milestones */}
@@ -1512,6 +1657,118 @@ export function GoalWorkspace({
 
         {activeTab === "roadmap" && (
           <div>
+            {breadcrumbs.length > 1 && (
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "16px", padding: "10px 14px", backgroundColor: "var(--surface)", borderRadius: "8px", border: "1px solid var(--surface-border)" }}>
+                {roadmap && roadmap.parentRoadmapNodeId && (
+                  <button 
+                    className="btn btn-secondary" 
+                    style={{ padding: "4px 8px", fontSize: "11px", marginRight: "8px" }} 
+                    onClick={() => {
+                      const parentNode = roadmapNodes.find(n => n.id === roadmap.parentRoadmapNodeId);
+                      const parentRoadmap = parentNode ? roadmaps.find(r => r.id === parentNode.roadmapId) : null;
+                      setCurrentRoadmapId(parentRoadmap ? parentRoadmap.id : null);
+                      setSelectedNode(parentNode || null);
+                    }}
+                  >
+                    Back
+                  </button>
+                )}
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", fontSize: "13px" }}>
+                  {breadcrumbs.map((crumb, idx) => {
+                    const isLast = idx === breadcrumbs.length - 1;
+                    return (
+                      <span key={crumb.id || "root_" + idx} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        {idx > 0 && <span style={{ color: "var(--text-muted)" }}>/</span>}
+                        {isLast ? (
+                          <strong style={{ color: "var(--text)" }}>{crumb.title}</strong>
+                        ) : (
+                          <span 
+                            style={{ color: "var(--primary)", cursor: "pointer", textDecoration: "underline" }}
+                            onClick={() => {
+                              setCurrentRoadmapId(crumb.id);
+                              if (crumb.id) {
+                                const rmObj = roadmaps.find(r => r.id === crumb.id);
+                                const parentNode = rmObj && rmObj.parentRoadmapNodeId ? roadmapNodes.find(n => n.id === rmObj.parentRoadmapNodeId) : null;
+                                setSelectedNode(parentNode || null);
+                              } else {
+                                setSelectedNode(null);
+                              }
+                            }}
+                          >
+                            {crumb.title}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {(() => {
+              if (!goal.targetDate) return null;
+              const start = goal.createdAt ? new Date(goal.createdAt) : new Date();
+              const target = new Date(goal.targetDate);
+              const today = new Date();
+              start.setHours(0, 0, 0, 0);
+              today.setHours(0, 0, 0, 0);
+              target.setHours(23, 59, 59, 999);
+
+              const totalDays = Math.ceil((target.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+              const daysRemaining = Math.max(0, Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+              const daysElapsed = Math.max(0, Math.ceil((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+              const progressPercent = totalDays > 0 ? Math.min(100, Math.max(0, (daysElapsed / totalDays) * 100)) : 0;
+
+              return (
+                <div className="card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "12px", width: "100%", maxWidth: "600px", marginBottom: "20px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--text-muted)", fontWeight: "600" }}>
+                    <span>Timeline Progress</span>
+                    <span>{daysRemaining} {daysRemaining === 1 ? "day" : "days"} remaining ({totalDays} days total)</span>
+                  </div>
+
+                  <div style={{ position: "relative", height: "16px", margin: "10px 0" }}>
+                    <div style={{ position: "absolute", top: "50%", left: 0, right: 0, height: "4px", backgroundColor: "var(--surface-border)", transform: "translateY(-50%)", borderRadius: "2px" }} />
+                    <div style={{ position: "absolute", top: "50%", left: 0, width: `${progressPercent}%`, height: "4px", backgroundColor: "var(--primary)", transform: "translateY(-50%)", borderRadius: "2px" }} />
+                    
+                    <div style={{ position: "absolute", left: 0, top: "50%", transform: "translate(-50%, -50%)", width: "10px", height: "10px", borderRadius: "50%", backgroundColor: "var(--primary)", border: "2px solid var(--surface)" }} />
+                    
+                    {progressPercent > 0 && progressPercent < 100 && (
+                      <div 
+                        style={{ 
+                          position: "absolute", 
+                          left: `${progressPercent}%`, 
+                          top: "50%", 
+                          transform: "translate(-50%, -50%)", 
+                          width: "12px", 
+                          height: "12px", 
+                          borderRadius: "50%", 
+                          backgroundColor: "var(--accent)", 
+                          border: "2px solid var(--surface)",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+                          zIndex: 2
+                        }} 
+                      />
+                    )}
+
+                    <div style={{ position: "absolute", right: 0, top: "50%", transform: "translate(50%, -50%)", width: "10px", height: "10px", borderRadius: "50%", backgroundColor: progressPercent >= 100 ? "var(--primary)" : "var(--surface-border)", border: `2px solid ${progressPercent >= 100 ? "var(--primary)" : "var(--surface)"}` }} />
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-muted)" }}>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+                      <span>Created</span>
+                      <strong style={{ color: "var(--text)", marginTop: "2px" }}>{start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</strong>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                      <span>Today</span>
+                      <strong style={{ color: "var(--accent)", marginTop: "2px" }}>{today.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</strong>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+                      <span>Deadline</span>
+                      <strong style={{ color: "var(--text)", marginTop: "2px" }}>{target.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</strong>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             {!roadmap ? (
               <div style={{ textAlign: "center", padding: "60px 0" }}>
                 <h3 style={{ marginBottom: "8px" }}>No roadmap initialized for this goal</h3>
@@ -1671,14 +1928,14 @@ export function GoalWorkspace({
 
             <div className="grid-cols-3" style={{ gap: "16px" }}>
               <div className="card" style={{ padding: "16px" }}>
-                <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: "600" }}>ROADMAP STEPS</span>
+                <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: "600" }}>ROADMAP PROGRESS</span>
                 <div style={{ fontSize: "28px", fontWeight: "700", margin: "8px 0" }}>
-                  {completedSteps} / {totalSteps}
+                  {roadmap ? calculateRoadmapProgress(roadmap.id, roadmapNodes, tasks, roadmaps) : 0}%
                 </div>
                 <div className="progress-bar-container" style={{ height: "6px" }}>
                   <div
                     className="progress-bar"
-                    style={{ width: `${totalSteps ? (completedSteps / totalSteps) * 100 : 0}%` }}
+                    style={{ width: `${roadmap ? calculateRoadmapProgress(roadmap.id, roadmapNodes, tasks, roadmaps) : 0}%` }}
                   ></div>
                 </div>
               </div>

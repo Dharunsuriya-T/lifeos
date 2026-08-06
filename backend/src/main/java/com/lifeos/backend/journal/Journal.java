@@ -12,9 +12,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Table(name = "journals", uniqueConstraints = {
-    @UniqueConstraint(columnNames = {"user_id", "entry_date"})
-})
+@Table(name = "journals")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -47,4 +45,11 @@ public class Journal extends BaseEntity {
 
     @Column(name = "energy_level")
     private String energyLevel;
+
+    private String title;
+
+    @Column(name = "is_archived", nullable = false)
+    private boolean archived = false;
+
+    private String tags;
 }

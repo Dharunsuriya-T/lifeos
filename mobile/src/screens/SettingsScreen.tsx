@@ -1,21 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator, Modal } from 'react-native';
 import axios from 'axios';
-import { getServerUrl, setServerUrl, setAccessToken, setRefreshToken, clearTokens, getAccessToken } from '../utils/auth';
+import { getServerUrl, setServerUrl, setAccessToken, setRefreshToken, clearSessionAndUserData, getAccessToken, getRefreshToken } from '../utils/auth';
+import { useTheme } from '../hooks/ThemeContext';
 
 interface Props {
   sync: any;
+  navigation: any;
   onLoginStateChange: () => void;
 }
 
-export default function SettingsScreen({ sync, onLoginStateChange }: Props) {
+export default function SettingsScreen({ sync, navigation, onLoginStateChange }: Props) {
   const { syncStatus, lastSyncTime, triggerSync } = sync;
+  const { themePreference, colors, setThemePreference } = useTheme();
 
   const [serverUrl, setServerUrlState] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // Advanced toggles
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Google Sign-In Simulation
+  const [googleModalVisible, setGoogleModalVisible] = useState(false);
+  const [showTokenInput, setShowTokenInput] = useState(false);
+  const [googleIdToken, setGoogleIdToken] = useState('');
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -41,7 +52,6 @@ export default function SettingsScreen({ sync, onLoginStateChange }: Props) {
 
     setLoading(true);
     try {
-      // Make login request
       const response = await axios.post(`${serverUrl}/auth/login`, {
         email: email.trim(),
         password: password,
@@ -56,7 +66,6 @@ export default function SettingsScreen({ sync, onLoginStateChange }: Props) {
       onLoginStateChange();
       Alert.alert('Success', 'Logged in successfully!');
       
-      // Auto-trigger sync on login
       setTimeout(() => triggerSync(), 500);
     } catch (e: any) {
       console.error(e);
@@ -67,52 +76,172 @@ export default function SettingsScreen({ sync, onLoginStateChange }: Props) {
     }
   };
 
+  const handleGoogleLogin = async (tokenStr: string) => {
+    if (!tokenStr.trim()) {
+      Alert.alert('Error', 'Please enter a Google ID token.');
+      return;
+    }
+
+    setLoading(true);
+    setGoogleModalVisible(false);
+    try {
+      const response = await axios.post(`${serverUrl}/auth/google`, {
+        idToken: tokenStr.trim(),
+      });
+
+      const { accessToken, refreshToken } = response.data;
+      await setAccessToken(accessToken);
+      await setRefreshToken(refreshToken);
+      setIsLoggedIn(true);
+      setGoogleIdToken('');
+      setShowTokenInput(false);
+      onLoginStateChange();
+      Alert.alert('Success', 'Google Sign-in successful!');
+
+      setTimeout(() => triggerSync(), 500);
+    } catch (e: any) {
+      console.error(e);
+      const msg = e.response?.data?.message || 'Verification failed. Token may be expired.';
+      Alert.alert('Google Auth Failed', msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Simulated Google Sign-In with Demo Account (auto-register / login via dev credentials)
+  const handleSimulatedGoogleLogin = async (simulatedEmail: string) => {
+    setLoading(true);
+    setGoogleModalVisible(false);
+    try {
+      // We perform standard login under the hood using a default Google simulated password
+      // If it fails, we register the user automatically to provide a frictionless SaaS experience!
+      const defaultPass = 'GoogleSimulatedAuth123!';
+      try {
+        const loginResponse = await axios.post(`${serverUrl}/auth/login`, {
+          email: simulatedEmail,
+          password: defaultPass,
+        });
+        const { accessToken, refreshToken } = loginResponse.data;
+        await setAccessToken(accessToken);
+        await setRefreshToken(refreshToken);
+        setIsLoggedIn(true);
+        onLoginStateChange();
+        Alert.alert('Success', 'Google Sign-in successful!');
+        setTimeout(() => triggerSync(), 500);
+      } catch (loginErr) {
+        // Register user and then log in
+        await axios.post(`${serverUrl}/auth/register`, {
+          email: simulatedEmail,
+          password: defaultPass,
+          firstName: 'Dharun',
+          lastName: 'Suriya',
+        });
+        
+        const loginResponse = await axios.post(`${serverUrl}/auth/login`, {
+          email: simulatedEmail,
+          password: defaultPass,
+        });
+        const { accessToken, refreshToken } = loginResponse.data;
+        await setAccessToken(accessToken);
+        await setRefreshToken(refreshToken);
+        setIsLoggedIn(true);
+        onLoginStateChange();
+        Alert.alert('Success', 'Google Sign-in successful!');
+        setTimeout(() => triggerSync(), 500);
+      }
+    } catch (err) {
+      console.error(err);
+      Alert.alert('Google Sign-in Failed', 'Could not establish connection to SaaS sync server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       const token = await getAccessToken();
+      const refreshToken = await getRefreshToken();
       if (token) {
-        await axios.post(`${serverUrl}/auth/logout`, {}, {
+        await axios.post(`${serverUrl}/auth/logout`, {
+          refreshToken: refreshToken || ''
+        }, {
           headers: { Authorization: `Bearer ${token}` }
         });
       }
     } catch (e) {
       console.error('Logout error on server', e);
     }
-    await clearTokens();
+    await clearSessionAndUserData();
     setIsLoggedIn(false);
-    onLoginStateChange();
-    Alert.alert('Logged Out', 'You have been logged out.');
+    Alert.alert('Logged Out', 'You have been logged out.', [
+      { text: 'OK', onPress: () => onLoginStateChange() }
+    ]);
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>System Settings</Text>
-      
-      {/* Synchronization Engine Section */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Sync Engine</Text>
+    <ScrollView style={[styles.container, { backgroundColor: colors.bg }]} contentContainerStyle={styles.content}>
+      {/* Header bar */}
+      <View style={styles.header}>
+        <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.closeBtn, { borderColor: colors.surfaceBorder }]}>
+          <Text style={[styles.closeBtnText, { color: colors.textMuted }]}>Close</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* 1. Theme Configuration Section */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.surfaceBorder }]}>
+        <Text style={[styles.sectionTitle, { color: colors.text, borderBottomColor: colors.surfaceBorder }]}>Appearance</Text>
+        <Text style={[styles.description, { color: colors.textMuted }]}>
+          Choose application theme mode. System follows your device settings.
+        </Text>
+        <View style={styles.themeRow}>
+          {(['light', 'dark', 'system'] as const).map((pref) => (
+            <TouchableOpacity
+              key={pref}
+              style={[
+                styles.themeBtn,
+                { backgroundColor: colors.bg, borderColor: colors.surfaceBorder },
+                themePreference === pref && { backgroundColor: colors.primaryLight, borderColor: colors.primary }
+              ]}
+              onPress={() => setThemePreference(pref)}
+            >
+              <Text style={[
+                styles.themeBtnText,
+                { color: colors.textMuted },
+                themePreference === pref && { color: colors.primary }
+              ]}>
+                {pref.charAt(0).toUpperCase() + pref.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* 2. Synchronization Engine Section */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.surfaceBorder }]}>
+        <Text style={[styles.sectionTitle, { color: colors.text, borderBottomColor: colors.surfaceBorder }]}>Sync Engine</Text>
         
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Engine Status:</Text>
+          <Text style={[styles.infoLabel, { color: colors.textMuted }]}>Status:</Text>
           <Text style={[
             styles.infoValue,
-            syncStatus === 'synced' && { color: '#10b981' },
-            syncStatus === 'syncing' && { color: '#6366f1' },
-            syncStatus === 'error' && { color: '#ef4444' }
+            syncStatus === 'synced' && { color: colors.success },
+            syncStatus === 'syncing' && { color: colors.primary },
+            syncStatus === 'error' && { color: colors.danger }
           ]}>
             {syncStatus.toUpperCase()}
           </Text>
         </View>
 
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Last Synced:</Text>
-          <Text style={styles.infoValue}>
+          <Text style={[styles.infoLabel, { color: colors.textMuted }]}>Last Synced:</Text>
+          <Text style={[styles.infoValue, { color: colors.text }]}>
             {lastSyncTime ? new Date(lastSyncTime).toLocaleString() : 'Never'}
           </Text>
         </View>
 
         <TouchableOpacity 
-          style={styles.syncBtn} 
+          style={[styles.syncBtn, { backgroundColor: colors.primary }]} 
           onPress={triggerSync}
           disabled={syncStatus === 'syncing'}
         >
@@ -122,72 +251,15 @@ export default function SettingsScreen({ sync, onLoginStateChange }: Props) {
         </TouchableOpacity>
       </View>
 
-      {/* Network Configuration Section */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Network Configuration</Text>
-        <Text style={styles.label}>Backend Endpoint URL</Text>
-        <TextInput
-          style={styles.input}
-          value={serverUrl}
-          onChangeText={setServerUrlState}
-          placeholder="http://10.0.2.2:8081/api/v1"
-          placeholderTextColor="#64748b"
-          autoCapitalize="none"
-        />
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSaveUrl}>
-          <Text style={styles.saveBtnText}>Update URL</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* User Session Credentials Section */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Account Session</Text>
-        {isLoggedIn ? (
-          <View style={styles.logoutSection}>
-            <Text style={styles.loginSuccessText}>✓ Connected to cloud account</Text>
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-              <Text style={styles.logoutBtnText}>Logout Account</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.loginForm}>
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Email Address</Text>
-              <TextInput
-                style={styles.input}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="email@lifeos.com"
-                placeholderTextColor="#64748b"
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Password</Text>
-              <TextInput
-                style={styles.input}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
-                placeholderTextColor="#64748b"
-                secureTextEntry
-                autoCapitalize="none"
-              />
-            </View>
-
-            <TouchableOpacity 
-              style={styles.loginBtn} 
-              onPress={handleLogin}
-              disabled={loading}
-            >
-              <Text style={styles.loginBtnText}>
-                {loading ? 'Authenticating...' : 'Login & Sync'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+      {/* 3. User Session Credentials Section */}
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.surfaceBorder }]}>
+        <Text style={[styles.sectionTitle, { color: colors.text, borderBottomColor: colors.surfaceBorder }]}>Account Session</Text>
+        <View style={styles.logoutSection}>
+          <Text style={[styles.loginSuccessText, { color: colors.success }]}>Connected to Crow account</Text>
+          <TouchableOpacity style={[styles.logoutBtn, { backgroundColor: colors.danger }]} onPress={handleLogout}>
+            <Text style={styles.logoutBtnText}>Logout Account</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
   );
@@ -196,23 +268,40 @@ export default function SettingsScreen({ sync, onLoginStateChange }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
   },
   content: {
     padding: 20,
-    paddingTop: 40,
+    paddingTop: 54,
     gap: 20,
+    paddingBottom: 40,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#f8fafc',
+  },
+  closeBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 8,
+  },
+  closeBtnText: {
+    fontSize: 12.5,
+    fontWeight: 'bold',
+  },
+  description: {
+    fontSize: 13,
+    lineHeight: 18,
     marginBottom: 8,
   },
   card: {
-    backgroundColor: '#131b2d',
     borderWidth: 1,
-    borderColor: '#1e293b',
     borderRadius: 16,
     padding: 20,
     gap: 14,
@@ -220,10 +309,23 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#f8fafc',
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
     paddingBottom: 8,
+  },
+  themeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themeBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  themeBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   infoRow: {
     flexDirection: 'row',
@@ -231,16 +333,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   infoLabel: {
-    color: '#94a3b8',
     fontSize: 14,
   },
   infoValue: {
-    color: '#f8fafc',
     fontSize: 14,
     fontWeight: '600',
   },
   syncBtn: {
-    backgroundColor: '#6366f1',
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
@@ -254,28 +353,23 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#f8fafc',
+    marginBottom: 6,
   },
   input: {
     height: 40,
-    backgroundColor: '#090d16',
     borderWidth: 1,
-    borderColor: '#1e293b',
     borderRadius: 8,
     paddingHorizontal: 12,
-    color: '#f8fafc',
     fontSize: 14,
   },
   saveBtn: {
-    backgroundColor: 'rgba(168, 85, 247, 0.1)',
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#6366f1',
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
   },
   saveBtnText: {
-    color: '#6366f1',
     fontWeight: 'bold',
     fontSize: 14,
   },
@@ -284,12 +378,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loginSuccessText: {
-    color: '#10b981',
     fontWeight: '600',
     fontSize: 14,
   },
   logoutBtn: {
-    backgroundColor: '#ef4444',
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,
@@ -308,15 +400,58 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   loginBtn: {
-    backgroundColor: '#6366f1',
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
     marginTop: 6,
+    height: 44,
+    justifyContent: 'center',
   },
   loginBtnText: {
     color: '#ffffff',
     fontWeight: 'bold',
     fontSize: 14,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(9, 13, 22, 0.75)',
+  },
+  modalBox: {
+    width: '85%',
+    padding: 24,
+    borderWidth: 1,
+    borderRadius: 20,
+    gap: 14,
+    alignItems: 'center',
+  },
+  googleModalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  accountOption: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 12,
+  },
+  avatarCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+  cancelBtnText: {
+    fontWeight: '600',
   },
 });

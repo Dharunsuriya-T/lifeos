@@ -1,14 +1,20 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Share, Modal } from 'react-native';
-import type { Task, Journal } from '../types/lifeOs';
-import { calculateDashboardData } from '../utils/calculators';
+import React, { useState, useMemo, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Share, Modal, Image } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import type { Task, Journal, Timetable, TimetableActivity } from '../types/lifeOs';
+import { calculateDashboardData, getActiveScheduleProfile, getLocalDateStr } from '../utils/calculators';
+import { useTheme } from '../hooks/ThemeContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface Props {
   sync: any;
-  onNavigate: (screen: string) => void;
+  onNavigate: (screen: string, params?: any) => void;
+  navigation: any;
 }
 
 export default function DashboardScreen({ sync, onNavigate }: Props) {
+  const { colors } = useTheme();
+  const styles = getStyles(colors);
   const [quickWin, setQuickWin] = useState('');
   const [quickWinSaved, setQuickWinSaved] = useState(false);
   const [wrappedVisible, setWrappedVisible] = useState(false);
@@ -33,7 +39,55 @@ export default function DashboardScreen({ sync, onNavigate }: Props) {
     triggerSync,
     saveTask,
     saveJournal,
+    timetables = [],
+    timetableActivities = [],
+    timetableAssignments = [],
   } = sync;
+
+  // Active Schedule Profile calculations
+  const todayDateStr = getLocalDateStr();
+  const todayDayNum = useMemo(() => {
+    let d = new Date().getDay();
+    return d === 0 ? 7 : d;
+  }, []);
+
+  const activeProfile = useMemo(() => {
+    return getActiveScheduleProfile(timetableAssignments, timetables, todayDateStr);
+  }, [timetableAssignments, timetables, todayDateStr]);
+
+  const todayEvents = useMemo(() => {
+    if (!activeProfile) return [];
+    return timetableActivities
+      .filter((act: TimetableActivity) => act.timetableId === activeProfile.id)
+      .sort((a: any, b: any) => a.startTime.localeCompare(b.startTime));
+  }, [activeProfile, timetableActivities]);
+
+  const { currentEvent, nextEvent } = useMemo(() => {
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMin = now.getMinutes();
+    const currentMins = currentHour * 60 + currentMin;
+
+    let current: TimetableActivity | null = null;
+    let next: TimetableActivity | null = null;
+
+    const timeToMins = (tStr: string) => {
+      const [h, m] = tStr.split(':').map(Number);
+      return h * 60 + m;
+    };
+
+    for (const ev of todayEvents) {
+      const start = timeToMins(ev.startTime);
+      const end = timeToMins(ev.endTime);
+      if (currentMins >= start && currentMins < end) {
+        current = ev;
+      } else if (start > currentMins && (!next || start < timeToMins(next.startTime))) {
+        next = ev;
+      }
+    }
+
+    return { currentEvent: current, nextEvent: next };
+  }, [todayEvents]);
 
   const handleAddTarget = () => {
     if (!newTargetTitle.trim()) return;
@@ -86,6 +140,7 @@ export default function DashboardScreen({ sync, onNavigate }: Props) {
       gratitude: existingJournal?.gratitude || '',
       mood: existingJournal?.mood || '4',
       energyLevel: existingJournal?.energyLevel || '4',
+      isArchived: existingJournal?.isArchived || false,
     };
 
     saveJournal(journalData);
@@ -179,7 +234,7 @@ ${stats.lessons.map((l: string) => `- ${l}`).join("\n")}
 Gratitude:
 ${stats.gratitude.map((g: string) => `- ${g}`).join("\n")}
 
-Powered by LifeOS`;
+Powered by Crow`;
 
     Share.share({ message: text });
   };
@@ -187,24 +242,91 @@ Powered by LifeOS`;
   return (
     <View style={{ flex: 1 }}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        {/* Brand Header */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <Image
+            source={require('../../assets/logo.png')}
+            style={{ width: 28, height: 28, borderRadius: 7 }}
+          />
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, letterSpacing: -0.5 }}>Crow</Text>
+        </View>
+
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.welcomeText}>Welcome Back</Text>
-            <Text style={styles.subtext}>Here is your growth overview today.</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.welcomeText, { color: colors.text }]}>Welcome Back</Text>
+            <Text style={[styles.subtext, { color: colors.textMuted }]}>Here is your growth overview today.</Text>
           </View>
-          <TouchableOpacity 
-            style={[
-              styles.syncButton,
-              syncStatus === 'syncing' && styles.syncing,
-              syncStatus === 'synced' && styles.synced,
-              syncStatus === 'error' && styles.syncError
-            ]}
-            onPress={triggerSync}
-          >
-            <Text style={styles.syncButtonText}>{getSyncLabel()}</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TouchableOpacity 
+              style={[
+                styles.syncButton,
+                { backgroundColor: colors.surface, borderColor: colors.surfaceBorder },
+                syncStatus === 'syncing' && styles.syncing,
+                syncStatus === 'synced' && styles.synced,
+                syncStatus === 'error' && styles.syncError
+              ]}
+              onPress={triggerSync}
+            >
+              <Text style={[styles.syncButtonText, { color: colors.textMuted }]}>{getSyncLabel()}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                borderWidth: 1,
+                borderColor: colors.surfaceBorder,
+                backgroundColor: colors.surface,
+                justifyContent: 'center',
+                alignItems: 'center'
+              }}
+              onPress={() => onNavigate('Settings')}
+            >
+              <Svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={colors.text} strokeWidth="2.5">
+                <Circle cx="12" cy="12" r="3" />
+                <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </Svg>
+            </TouchableOpacity>
+          </View>
         </View>
+
+        {/* Active Schedule Profile Card */}
+        {activeProfile ? (
+          <TouchableOpacity 
+            style={[styles.profileCard, { borderLeftColor: activeProfile.color || colors.primary }]}
+            onPress={() => onNavigate('Timetable')}
+          >
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.profileCardLabel}>Active Routine</Text>
+                <View style={[styles.profileCardBadge, { backgroundColor: (activeProfile.color || colors.primary) + '15' }]}>
+                  <Text style={[styles.profileCardBadgeText, { color: activeProfile.color || colors.primary }]}>
+                    {activeProfile.name}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.profileCardTitle}>
+                {currentEvent ? `Currently: ${currentEvent.title}` : 'Currently: Free Time'}
+              </Text>
+              <Text style={styles.profileCardTime}>
+                {currentEvent ? `${currentEvent.startTime} - ${currentEvent.endTime}` : 'No scheduled activity'}
+              </Text>
+            </View>
+
+            <View style={styles.profileCardDivider} />
+
+            <View style={{ width: '40%' }}>
+              <Text style={styles.profileCardLabel}>Up Next</Text>
+              <Text style={styles.profileCardNextTitle} numberOfLines={1}>
+                {nextEvent ? nextEvent.title : 'End of Schedule'}
+              </Text>
+              <Text style={styles.profileCardNextTime}>
+                {nextEvent ? `Starts at ${nextEvent.startTime}` : 'No more events'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : null}
 
         {/* Weekly Wrapped Callout Banner */}
         <View style={styles.wrappedBanner}>
@@ -216,7 +338,7 @@ Powered by LifeOS`;
 
         {/* Stats Cards */}
         <View style={styles.statsGrid}>
-          <View style={styles.statCard}>
+          <TouchableOpacity style={styles.statCard} onPress={() => onNavigate('Goals')}>
             <Text style={styles.statLabel}>Goals Active</Text>
             <View style={styles.statValueRow}>
               <Text style={styles.statValue}>{dbData.activeGoalsCount}</Text>
@@ -225,25 +347,25 @@ Powered by LifeOS`;
             <View style={styles.progressBarContainer}>
               <View style={[styles.progressBar, { width: `${dbData.averageGoalProgress}%` }]} />
             </View>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.statCard}>
+          <TouchableOpacity style={styles.statCard} onPress={() => onNavigate('Tasks')}>
             <Text style={styles.statLabel}>Today's Tasks</Text>
             <Text style={styles.statValue}>{dbData.todayTasksCount}</Text>
             <Text style={styles.statSubText}>{dbData.completedTasksToday} completed today</Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.statCard}>
+          <TouchableOpacity style={styles.statCard} onPress={() => onNavigate('Reflections', { subTab: 'HABITS' })}>
             <Text style={styles.statLabel}>Habits</Text>
             <Text style={styles.statValue}>{dbData.habitCompletionRate}%</Text>
             <Text style={styles.statSubText}>completed today</Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.statCard}>
+          <TouchableOpacity style={styles.statCard} onPress={() => onNavigate('Reflections', { subTab: 'JOURNAL' })}>
             <Text style={styles.statLabel}>Reflection</Text>
             <Text style={[styles.statValue, { color: '#ec4899' }]}>{dbData.journalStreak}d</Text>
             <Text style={styles.statSubText}>journal streak</Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Focus Tasks Section */}
@@ -297,13 +419,13 @@ Powered by LifeOS`;
                     paddingVertical: 8,
                     borderRadius: 8,
                     borderWidth: 1,
-                    borderColor: newTargetPeriod === period ? '#6366f1' : '#1e293b',
-                    backgroundColor: newTargetPeriod === period ? 'rgba(168, 85, 247, 0.1)' : '#090d16',
+                    borderColor: newTargetPeriod === period ? colors.primary : colors.surfaceBorder,
+                    backgroundColor: newTargetPeriod === period ? colors.primaryLight : colors.bg,
                     alignItems: 'center',
                   }}
                   onPress={() => setNewTargetPeriod(period)}
                 >
-                  <Text style={{ color: newTargetPeriod === period ? '#6366f1' : '#94a3b8', fontSize: 11, fontWeight: 'bold' }}>
+                  <Text style={{ color: newTargetPeriod === period ? colors.primary : colors.textMuted, fontSize: 11, fontWeight: 'bold' }}>
                     {period === 'WEEKLY' ? 'Weekly' : period === 'MONTHLY' ? 'Monthly' : 'Yearly'}
                   </Text>
                 </TouchableOpacity>
@@ -320,12 +442,12 @@ Powered by LifeOS`;
                       paddingVertical: 6,
                       borderRadius: 12,
                       borderWidth: 1,
-                      borderColor: !newTargetGoalId ? '#6366f1' : '#1e293b',
-                      backgroundColor: !newTargetGoalId ? 'rgba(168, 85, 247, 0.1)' : '#090d16',
+                      borderColor: !newTargetGoalId ? colors.primary : colors.surfaceBorder,
+                      backgroundColor: !newTargetGoalId ? colors.primaryLight : colors.bg,
                     }}
                     onPress={() => setNewTargetGoalId('')}
                   >
-                    <Text style={{ color: !newTargetGoalId ? '#6366f1' : '#94a3b8', fontSize: 10 }}>No Link</Text>
+                    <Text style={{ color: !newTargetGoalId ? colors.primary : colors.textMuted, fontSize: 10 }}>No Link</Text>
                   </TouchableOpacity>
                   {goals.map((g: any) => (
                     <TouchableOpacity
@@ -335,12 +457,12 @@ Powered by LifeOS`;
                         paddingVertical: 6,
                         borderRadius: 12,
                         borderWidth: 1,
-                        borderColor: newTargetGoalId === g.id ? '#6366f1' : '#1e293b',
-                        backgroundColor: newTargetGoalId === g.id ? 'rgba(168, 85, 247, 0.1)' : '#090d16',
+                        borderColor: newTargetGoalId === g.id ? colors.primary : colors.surfaceBorder,
+                        backgroundColor: newTargetGoalId === g.id ? colors.primaryLight : colors.bg,
                       }}
                       onPress={() => setNewTargetGoalId(g.id)}
                     >
-                      <Text style={{ color: newTargetGoalId === g.id ? '#6366f1' : '#94a3b8', fontSize: 10 }}>{g.title}</Text>
+                      <Text style={{ color: newTargetGoalId === g.id ? colors.primary : colors.textMuted, fontSize: 10 }}>{g.title}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -351,7 +473,7 @@ Powered by LifeOS`;
                   paddingHorizontal: 16,
                   paddingVertical: 8,
                   borderRadius: 8,
-                  backgroundColor: '#6366f1',
+                  backgroundColor: colors.primary,
                   justifyContent: 'center',
                   alignItems: 'center',
                 }}
@@ -372,14 +494,14 @@ Powered by LifeOS`;
             return (
               <View key={period} style={{ marginTop: 12, gap: 6 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ color: '#f8fafc', fontSize: 13, fontWeight: 'bold' }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: 'bold' }}>
                     {label} Targets ({completedCount}/{periodItems.length})
                   </Text>
-                  <Text style={{ color: '#94a3b8', fontSize: 11 }}>{Math.round(progressPercent)}%</Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 11 }}>{Math.round(progressPercent)}%</Text>
                 </View>
                 
                 <View style={styles.progressBarContainer}>
-                  <View style={[styles.progressBar, { width: `${progressPercent}%`, backgroundColor: period === 'WEEKLY' ? '#6366f1' : period === 'MONTHLY' ? '#06b6d4' : '#8b5cf6' }]} />
+                  <View style={[styles.progressBar, { width: `${progressPercent}%`, backgroundColor: period === 'WEEKLY' ? colors.primary : period === 'MONTHLY' ? colors.accent : colors.warning }]} />
                 </View>
 
                 {periodItems.map((item: any) => {
@@ -400,11 +522,11 @@ Powered by LifeOS`;
                           <View style={item.status === 'DONE' ? styles.checkboxChecked : styles.checkboxUnchecked} />
                         </TouchableOpacity>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: '#f8fafc', fontSize: 12.5, textDecorationLine: item.status === 'DONE' ? 'line-through' : 'none' }}>
+                          <Text style={{ color: colors.text, fontSize: 12.5, textDecorationLine: item.status === 'DONE' ? 'line-through' : 'none' }}>
                             {item.title}
                           </Text>
                           {linkedGoal ? (
-                            <Text style={{ color: '#64748b', fontSize: 9.5, marginTop: 2 }}>
+                            <Text style={{ color: colors.textMuted, fontSize: 9.5, marginTop: 2 }}>
                               Linked Goal: {linkedGoal.title}
                             </Text>
                           ) : null}
@@ -416,7 +538,7 @@ Powered by LifeOS`;
                           sync.deleteEntity('horizonGoals', item.id);
                         }}
                       >
-                        <Text style={{ color: '#ef4444', fontSize: 12, paddingHorizontal: 6 }}>✕</Text>
+                        <Text style={{ color: colors.danger, fontSize: 12, paddingHorizontal: 6 }}>✕</Text>
                       </TouchableOpacity>
                     </View>
                   );
@@ -531,10 +653,10 @@ Powered by LifeOS`;
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
   },
   content: {
     padding: 20,
@@ -550,35 +672,35 @@ const styles = StyleSheet.create({
   welcomeText: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
     fontFamily: 'System',
   },
   subtext: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 13,
   },
   syncButton: {
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 20,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.surfaceBorder,
   },
   syncing: {
-    borderColor: '#6366f1',
-    backgroundColor: 'rgba(168, 85, 247, 0.1)',
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
   },
   synced: {
-    borderColor: '#10b981',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    borderColor: colors.success,
+    backgroundColor: colors.success + '15',
   },
   syncError: {
-    borderColor: '#ef4444',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderColor: colors.danger,
+    backgroundColor: colors.danger + '15',
   },
   syncButtonText: {
-    color: '#f8fafc',
+    color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -588,10 +710,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   statCard: {
-    width: '48%',
-    backgroundColor: '#131b2d',
+    flex: 1,
+    minWidth: '45%',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 16,
     padding: 16,
     gap: 6,
@@ -599,7 +722,7 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: colors.textMuted,
     textTransform: 'uppercase',
   },
   statValueRow: {
@@ -610,32 +733,32 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   statSubValue: {
     fontSize: 10,
-    color: '#10b981',
+    color: colors.success,
   },
   statSubText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: colors.textMuted,
   },
   progressBarContainer: {
     height: 6,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.bg,
     borderRadius: 3,
     overflow: 'hidden',
     marginTop: 4,
   },
   progressBar: {
     height: '100%',
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     borderRadius: 3,
   },
   sectionCard: {
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 16,
     padding: 20,
     gap: 12,
@@ -648,10 +771,10 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 17,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   manageLink: {
-    color: '#6366f1',
+    color: colors.primary,
     fontWeight: '600',
     fontSize: 13,
   },
@@ -660,7 +783,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 13,
   },
   taskItem: {
@@ -668,9 +791,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 12,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     gap: 12,
   },
   checkbox: {
@@ -681,24 +804,24 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: '#94a3b8',
+    borderColor: colors.textMuted,
   },
   checkboxChecked: {
     width: 18,
     height: 18,
     borderRadius: 4,
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
   },
   taskTextContainer: {
     flex: 1,
   },
   taskTitle: {
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '600',
   },
   taskDesc: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 10,
     marginTop: 2,
   },
@@ -712,19 +835,19 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: 40,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 8,
     paddingHorizontal: 12,
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 13,
   },
   saveWinButton: {
     paddingHorizontal: 16,
     height: 40,
     borderRadius: 8,
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -734,7 +857,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   successMessage: {
-    color: '#10b981',
+    color: colors.success,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -744,21 +867,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: colors.surfaceBorder,
   },
   deadlineTitle: {
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '600',
   },
   deadlineType: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 9,
     textTransform: 'uppercase',
     marginTop: 2,
   },
   deadlineDate: {
-    color: '#ef4444',
+    color: colors.danger,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -766,29 +889,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e1b4b',
+    borderColor: colors.primaryLight,
     borderRadius: 12,
     padding: 12,
     marginTop: -4,
   },
   wrappedBannerText: {
-    color: '#cbd5e1',
+    color: colors.text,
     fontSize: 12,
     fontWeight: '500',
     flex: 1,
   },
   wrappedBannerBtn: {
-    backgroundColor: 'rgba(168, 85, 247, 0.15)',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#6366f1',
+    borderColor: colors.primary,
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 8,
   },
   wrappedBannerBtnText: {
-    color: '#6366f1',
+    color: colors.primary,
     fontSize: 11,
     fontWeight: 'bold',
   },
@@ -801,9 +924,9 @@ const styles = StyleSheet.create({
   wrappedContent: {
     width: '90%',
     maxHeight: '80%',
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 20,
     padding: 24,
     overflow: 'hidden',
@@ -813,17 +936,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: colors.surfaceBorder,
     paddingBottom: 16,
     marginBottom: 12,
   },
   wrappedTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   closeBtnText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 18,
     fontWeight: 'bold',
   },
@@ -832,7 +955,7 @@ const styles = StyleSheet.create({
   },
   wrappedRange: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: colors.textMuted,
     textAlign: 'center',
     fontWeight: '600',
   },
@@ -842,9 +965,9 @@ const styles = StyleSheet.create({
   },
   wrappedStatBox: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.surfaceBorder,
     borderRadius: 12,
     padding: 12,
     alignItems: 'center',
@@ -852,19 +975,19 @@ const styles = StyleSheet.create({
   wrappedStatNumber: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#38bdf8',
+    color: colors.accent,
   },
   wrappedStatLabel: {
     fontSize: 9,
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontWeight: '700',
     textTransform: 'uppercase',
     marginTop: 2,
   },
   wrappedSection: {
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: colors.surfaceBorder,
     borderRadius: 12,
     padding: 14,
     gap: 6,
@@ -872,16 +995,16 @@ const styles = StyleSheet.create({
   wrappedSectionTitle: {
     fontSize: 12,
     fontWeight: 'bold',
-    color: '#fbbf24',
+    color: colors.warning,
     textTransform: 'uppercase',
   },
   wrappedListItem: {
-    color: '#cbd5e1',
+    color: colors.text,
     fontSize: 12,
     lineHeight: 16,
   },
   shareBtn: {
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
@@ -891,5 +1014,59 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 13,
     fontWeight: 'bold',
+  },
+  profileCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.surfaceBorder,
+    borderWidth: 1,
+    borderLeftWidth: 6,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  profileCardLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  profileCardBadge: {
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+  },
+  profileCardBadgeText: {
+    fontSize: 9.5,
+    fontWeight: 'bold',
+  },
+  profileCardTitle: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: colors.text,
+    marginTop: 4,
+  },
+  profileCardTime: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  profileCardDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: colors.surfaceBorder,
+  },
+  profileCardNextTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.text,
+    marginTop: 4,
+  },
+  profileCardNextTime: {
+    fontSize: 11.5,
+    color: colors.textMuted,
+    marginTop: 2,
   },
 });

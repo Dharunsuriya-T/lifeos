@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { useFeedback } from "../hooks/useFeedback";
 
-import type { Goal, Roadmap, RoadmapNode, Task, Project, ProjectMilestone, Habit, HabitLog, Journal, HorizonGoal } from "../types/lifeOs";
-import { calculateDashboardData, getLocalDateStr } from "../utils/calculators";
+import type { Goal, Roadmap, RoadmapNode, Task, Project, ProjectMilestone, Habit, HabitLog, Journal, HorizonGoal, Timetable, TimetableActivity, TimetableAssignment } from "../types/lifeOs";
+import { calculateDashboardData, getLocalDateStr, getActiveScheduleProfile } from "../utils/calculators";
 
 interface Props {
   goals: Goal[];
@@ -15,6 +15,9 @@ interface Props {
   habitLogs: HabitLog[];
   journals: Journal[];
   horizonGoals: HorizonGoal[];
+  timetables: Timetable[];
+  timetableActivities: TimetableActivity[];
+  timetableAssignments: TimetableAssignment[];
   syncStatus: string;
   retryCount?: number;
   triggerSync: () => void;
@@ -35,6 +38,9 @@ export function DashboardTab({
   habitLogs,
   journals,
   horizonGoals,
+  timetables,
+  timetableActivities,
+  timetableAssignments,
   syncStatus,
   retryCount = 0,
   triggerSync,
@@ -57,6 +63,47 @@ export function DashboardTab({
       journals
     );
   }, [goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, habits, habitLogs, journals]);
+
+  // Active Schedule Profile calculations
+  const todayDateStr = getLocalDateStr();
+
+  const activeProfile = useMemo(() => {
+    return getActiveScheduleProfile(timetableAssignments, timetables, todayDateStr);
+  }, [timetableAssignments, timetables, todayDateStr]);
+
+  const todayEvents = useMemo(() => {
+    if (!activeProfile) return [];
+    return timetableActivities
+      .filter(act => act.timetableId === activeProfile.id)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  }, [activeProfile, timetableActivities]);
+
+  const { currentEvent, nextEvent } = useMemo(() => {
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMin = now.getMinutes();
+    const currentMins = currentHour * 60 + currentMin;
+
+    let current: TimetableActivity | null = null;
+    let next: TimetableActivity | null = null;
+
+    const timeToMins = (tStr: string) => {
+      const [h, m] = tStr.split(":").map(Number);
+      return h * 60 + m;
+    };
+
+    for (const ev of todayEvents) {
+      const start = timeToMins(ev.startTime);
+      const end = timeToMins(ev.endTime);
+      if (currentMins >= start && currentMins < end) {
+        current = ev;
+      } else if (start > currentMins && (!next || start < timeToMins(next.startTime))) {
+        next = ev;
+      }
+    }
+
+    return { currentEvent: current, nextEvent: next };
+  }, [todayEvents]);
 
   const [quickWin, setQuickWin] = useState("");
   const [quickWinSaved, setQuickWinSaved] = useState(false);
@@ -96,7 +143,7 @@ export function DashboardTab({
           const taskMinuteStr = task.dueDate.slice(0, 16);
           if (taskMinuteStr === currentMinuteStr && !lastNotifiedTasks.has(task.id)) {
             lastNotifiedTasks.add(task.id);
-            new Notification("LifeOS Reminder", {
+            new Notification("Crow Reminder", {
               body: `${task.title}\n${task.description || "You have a task scheduled for now."}`,
             });
           }
@@ -135,6 +182,7 @@ export function DashboardTab({
       gratitude: existingJournal?.gratitude || "",
       mood: existingJournal?.mood || "4",
       energyLevel: existingJournal?.energyLevel || "4",
+      isArchived: existingJournal?.isArchived || false,
     };
 
     saveJournal(journalData);
@@ -219,6 +267,36 @@ export function DashboardTab({
           </button>
         </div>
       </div>
+
+      {/* Active Schedule Profile Card */}
+      {activeProfile && (
+        <div className="card" style={{ padding: "20px", display: "flex", flexDirection: "row", gap: "24px", alignItems: "center", borderLeft: `6px solid ${activeProfile.color || "var(--primary)"}` }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px", flexGrow: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Active Profile</span>
+              <span className="badge" style={{ backgroundColor: `${activeProfile.color}15`, color: activeProfile.color, fontSize: "11px", fontWeight: "bold" }}>{activeProfile.name}</span>
+            </div>
+            <h3 style={{ margin: "4px 0 0", fontSize: "16px", fontWeight: "700" }}>
+              {currentEvent ? `Currently: ${currentEvent.title}` : "Currently: Free Time"}
+            </h3>
+            <p style={{ margin: 0, fontSize: "13px", color: "var(--text-muted)" }}>
+              {currentEvent ? `${currentEvent.startTime} - ${currentEvent.endTime} ${currentEvent.location ? `@ ${currentEvent.location}` : ""}` : "No scheduled activity right now"}
+            </p>
+          </div>
+          
+          <div style={{ width: "1px", height: "40px", backgroundColor: "var(--surface-border)" }}></div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "200px" }}>
+            <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Up Next</span>
+            <strong style={{ fontSize: "13px", color: "var(--text)" }}>
+              {nextEvent ? `${nextEvent.title}` : "End of Schedule"}
+            </strong>
+            <p style={{ margin: 0, fontSize: "12px", color: "var(--text-muted)" }}>
+              {nextEvent ? `Starts at ${nextEvent.startTime}` : "No more events today"}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Row 1: Urgent / Focus Row - Grid of 3 columns */}
       <div className="grid-cols-3">

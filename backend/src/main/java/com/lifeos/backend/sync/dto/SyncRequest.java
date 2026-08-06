@@ -15,5 +15,10 @@ public record SyncRequest(
     List<NoteDto> notes,
     List<JournalDto> journals,
     List<HabitDto> habits,
-    List<HabitLogDto> habitLogs
+    List<HabitLogDto> habitLogs,
+    List<TimetableDto> timetables,
+    List<TimetableActivityDto> timetableActivities,
+    List<WeeklyScheduleDto> weeklySchedules,
+    List<TimetableOverrideDto> timetableOverrides,
+    List<TimetableAssignmentDto> timetableAssignments
 ) {}

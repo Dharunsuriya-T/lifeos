@@ -11,6 +11,8 @@ import type {
   DashboardData,
   AnalyticsData,
   HorizonGoal,
+  Timetable,
+  TimetableAssignment,
 } from '../types/lifeOs';
 
 // Helper to validate standard YYYY-MM-DD date format with a 4-digit year limit
@@ -65,24 +67,40 @@ export const isDateInRange = (dateStr: string, startStr: string, endStr: string)
 export function calculateNodeProgress(
   nodeId: string,
   roadmapNodes: RoadmapNode[],
-  tasks: Task[]
+  tasks: Task[],
+  roadmaps: Roadmap[] = []
 ): number {
+  // 1. Check if this node has a nested sub-roadmap
+  const subRoadmap = roadmaps.find(r => r.parentRoadmapNodeId === nodeId);
+  if (subRoadmap) {
+    const subNodes = roadmapNodes.filter(n => n.roadmapId === subRoadmap.id);
+    const subRootNodes = subNodes.filter(n => !n.parentNodeId);
+    if (subRootNodes.length > 0) {
+      const sumSubRootProgress = subRootNodes.reduce((sum, rn) => {
+        return sum + calculateNodeProgress(rn.id, subNodes, tasks, roadmaps);
+      }, 0);
+      return Math.round(sumSubRootProgress / subRootNodes.length);
+    }
+    return 0;
+  }
+
+  // 2. Check if this node has child nodes in the same roadmap
   const childNodes = roadmapNodes.filter(n => n.parentNodeId === nodeId);
   if (childNodes.length > 0) {
     const sumProgress = childNodes.reduce((sum, child) => {
-      return sum + calculateNodeProgress(child.id, roadmapNodes, tasks);
+      return sum + calculateNodeProgress(child.id, roadmapNodes, tasks, roadmaps);
     }, 0);
     return Math.round(sumProgress / childNodes.length);
   }
 
-  // Leaf node: check tasks (subgoals + milestones)
+  // 3. Leaf node: check tasks (subgoals + milestones + checklist items)
   const nodeTasks = tasks.filter(t => t.roadmapNodeId === nodeId);
   if (nodeTasks.length > 0) {
     const completed = nodeTasks.filter(t => t.status === 'DONE').length;
     return Math.round((completed / nodeTasks.length) * 100);
   }
 
-  // No children and no tasks: return based on status
+  // 4. No children and no tasks: return based on status
   const node = roadmapNodes.find(n => n.id === nodeId);
   if (node) {
     if (node.status === 'COMPLETED') return 100;
@@ -96,11 +114,10 @@ export function calculateGoalProgress(
   goal: Goal,
   roadmaps: Roadmap[],
   roadmapNodes: RoadmapNode[],
-  tasks: Task[],
-  _projects: Project[],
-  _projectMilestones: ProjectMilestone[]
+  tasks: Task[]
 ): { progress: number; status: Goal['status'] } {
-  const linkedRoadmaps = roadmaps.filter(r => r.goalId === goal.id);
+  // Only calculate based on root roadmaps (exclude nested sub-roadmaps)
+  const linkedRoadmaps = roadmaps.filter(r => r.goalId === goal.id && !r.parentRoadmapNodeId);
   
   if (linkedRoadmaps.length > 0) {
     let totalRoadmapProgress = 0;
@@ -112,7 +129,7 @@ export function calculateGoalProgress(
 
       if (rootNodes.length > 0) {
         const sumRootProgress = rootNodes.reduce((sum, rootNode) => {
-          return sum + calculateNodeProgress(rootNode.id, nodes, tasks);
+          return sum + calculateNodeProgress(rootNode.id, roadmapNodes, tasks, roadmaps);
         }, 0);
         totalRoadmapProgress += sumRootProgress / rootNodes.length;
         roadmapCount++;
@@ -125,7 +142,6 @@ export function calculateGoalProgress(
       return { progress: finalProgress, status };
     }
   }
-
   // Fallback to direct tasks if no roadmaps exist
   const directTasks = tasks.filter(t => t.goalId === goal.id);
   if (directTasks.length > 0) {
@@ -136,6 +152,24 @@ export function calculateGoalProgress(
   }
 
   return { progress: goal.progressPercentage || 0, status: goal.status || 'NOT_STARTED' };
+}
+
+// Helper to calculate roadmap progress dynamically from hierarchy
+export function calculateRoadmapProgress(
+  roadmapId: string,
+  roadmapNodes: RoadmapNode[],
+  tasks: Task[],
+  roadmaps: Roadmap[]
+): number {
+  const nodes = roadmapNodes.filter(n => n.roadmapId === roadmapId);
+  const rootNodes = nodes.filter(n => !n.parentNodeId);
+  if (rootNodes.length > 0) {
+    const sumProgress = rootNodes.reduce((sum, rootNode) => {
+      return sum + calculateNodeProgress(rootNode.id, roadmapNodes, tasks, roadmaps);
+    }, 0);
+    return Math.round(sumProgress / rootNodes.length);
+  }
+  return 0;
 }
 
 // 2. Habit Streak Calculation
@@ -181,7 +215,7 @@ export function calculateDashboardData(
   roadmapNodes: RoadmapNode[],
   tasks: Task[],
   projects: Project[],
-  projectMilestones: ProjectMilestone[],
+  _projectMilestones: ProjectMilestone[],
   habits: Habit[],
   habitLogs: HabitLog[],
   journals: Journal[]
@@ -203,7 +237,7 @@ export function calculateDashboardData(
 
   // 3. activeGoalsCount: status !== 'COMPLETED'
   const computedGoals = goals.map(g => {
-    const { progress, status } = calculateGoalProgress(g, roadmaps, roadmapNodes, tasks, projects, projectMilestones);
+    const { progress, status } = calculateGoalProgress(g, roadmaps, roadmapNodes, tasks);
     return { ...g, progressPercentage: progress, status };
   });
   const activeGoalsCount = computedGoals.filter(g => g.status !== 'COMPLETED').length;
@@ -318,8 +352,8 @@ export function calculateAnalyticsData(
   roadmaps: Roadmap[],
   roadmapNodes: RoadmapNode[],
   tasks: Task[],
-  projects: Project[],
-  projectMilestones: ProjectMilestone[],
+  _projects: Project[],
+  _projectMilestones: ProjectMilestone[],
   habits: Habit[],
   habitLogs: HabitLog[],
   journals: Journal[],
@@ -406,7 +440,7 @@ export function calculateAnalyticsData(
   // Goal Completion Estimates
   const goalEstimatedCompletionDays: Record<string, number> = {};
   goals.forEach(goal => {
-    const { status } = calculateGoalProgress(goal, roadmaps, roadmapNodes, tasks, projects, projectMilestones);
+    const { status } = calculateGoalProgress(goal, roadmaps, roadmapNodes, tasks);
     if (status === 'COMPLETED') {
       goalEstimatedCompletionDays[goal.title] = 0;
       return;
@@ -481,9 +515,12 @@ export function calculateAnalyticsData(
 
   // Mood insight
   if (journals.length > 0) {
-    const moodSum = journals.reduce((sum, j) => sum + parseFloat(j.mood || '3'), 0);
+    const moodSum = journals.reduce((sum, j) => {
+      const parsedVal = parseFloat(j.mood || '3');
+      return sum + (isNaN(parsedVal) ? 3 : parsedVal);
+    }, 0);
     const avgMood = moodSum / journals.length;
-    reflectionInsights.push(`Your average mood score is ${avgMood.toFixed(1)}/5. Streaks are stable.`);
+    reflectionInsights.push(`Your average mood score is ${isNaN(avgMood) ? '3.0' : avgMood.toFixed(1)}/5. Streaks are stable.`);
   }
 
   return {
@@ -492,4 +529,84 @@ export function calculateAnalyticsData(
     growthTrends,
     reflectionInsights,
   };
+}
+
+export function getActiveScheduleProfile(
+  assignments: TimetableAssignment[],
+  profiles: Timetable[],
+  dateStr: string
+): Timetable | null {
+  if (!profiles || profiles.length === 0) return null;
+
+  // 1. Explicit range match
+  const activeAssignments = (assignments || []).filter(a => {
+    return a && a.startDate && dateStr >= a.startDate && (!a.endDate || dateStr <= a.endDate);
+  });
+
+  if (activeAssignments.length > 0) {
+    // Sort assignments prioritising:
+    // 1. Finite range (a.endDate is not empty) over indefinite range (a.endDate is empty)
+    // 2. Later startDate over earlier startDate
+    // 3. Later createdAt/id as tie-breaker
+    activeAssignments.sort((a, b) => {
+      const aIsFinite = !!(a && a.endDate);
+      const bIsFinite = !!(b && b.endDate);
+      if (aIsFinite && !bIsFinite) return -1;
+      if (!aIsFinite && bIsFinite) return 1;
+
+      const aStart = (a && a.startDate) || '';
+      const bStart = (b && b.startDate) || '';
+      // Later startDate first
+      if (aStart !== bStart) {
+        return bStart.localeCompare(aStart);
+      }
+
+      // Tie breaker: later createdAt first
+      const aTime = (a && a.createdAt) || '';
+      const bTime = (b && b.createdAt) || '';
+      return bTime.localeCompare(aTime);
+    });
+
+    const activeAss = activeAssignments[0];
+    const matchedProfile = (profiles || []).find(p => p && p.id === activeAss.timetableId);
+    if (matchedProfile) return matchedProfile;
+  }
+
+  // 2. Automatic Continuation fallback:
+  // Find the most recent assignment that started on/before dateStr
+  const pastAssignments = (assignments || []).filter(a => a && a.startDate && dateStr >= a.startDate);
+  if (pastAssignments.length > 0) {
+    pastAssignments.sort((a, b) => {
+      const aStart = (a && a.startDate) || '';
+      const bStart = (b && b.startDate) || '';
+      if (aStart !== bStart) {
+        return bStart.localeCompare(aStart); // Latest startDate first
+      }
+      const aTime = (a && a.createdAt) || '';
+      const bTime = (b && b.createdAt) || '';
+      return bTime.localeCompare(aTime);
+    });
+
+    const matchedProfile = (profiles || []).find(p => p && p.id === pastAssignments[0].timetableId);
+    if (matchedProfile) return matchedProfile;
+  }
+
+  // Fallback to first profile
+  return profiles[0] || null;
+}
+
+export function getContrastTextColor(bgColorHex: string, defaultText: string = "var(--text)"): string {
+  if (!bgColorHex) return defaultText;
+  if (bgColorHex.startsWith("var(") || bgColorHex.startsWith("rgba")) {
+    return defaultText;
+  }
+  const color = bgColorHex.replace("#", "");
+  if (color.length !== 6) return defaultText;
+  
+  const r = parseInt(color.substring(0, 2), 16);
+  const g = parseInt(color.substring(2, 4), 16);
+  const b = parseInt(color.substring(4, 6), 16);
+  
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 128 ? "#000000" : "#ffffff";
 }

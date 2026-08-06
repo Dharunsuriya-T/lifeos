@@ -64,8 +64,8 @@ export function GoalsTab({
   roadmaps,
   roadmapNodes,
   tasks,
-  projects,
-  projectMilestones,
+  projects: _projects,
+  projectMilestones: _projectMilestones,
   notes,
   habits,
   saveGoal,
@@ -186,9 +186,7 @@ export function GoalsTab({
               goal,
               roadmaps,
               roadmapNodes,
-              tasks,
-              projects,
-              projectMilestones
+              tasks
             );
             return (
               <div key={goal.id} className="card" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>

@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { Goal } from '../types/lifeOs';
 import { calculateGoalProgress } from '../utils/calculators';
+import { useTheme } from '../hooks/ThemeContext';
 
 interface Props {
   sync: any;
+  onNavigate: (screen: string, params?: any) => void;
+  navigation: any;
 }
 
 const LIFE_AREAS = ["Career", "Health & Fitness", "Finance", "Learning", "Relationships", "Personal Development"];
@@ -43,7 +47,7 @@ const getAllocatedDays = (createdAt?: string, targetDate?: string) => {
 };
 
 
-export default function GoalsScreen({ sync }: Props) {
+export default function GoalsScreen({ sync, onNavigate }: Props) {
   const { goals, roadmaps, roadmapNodes, tasks, projects, projectMilestones, saveGoal, deleteEntity } = sync;
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -252,17 +256,22 @@ export default function GoalsScreen({ sync }: Props) {
     );
   };
 
+  const { colors } = useTheme();
+  const styles = getStyles(colors);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.surfaceBorder }]}>
         <View>
-          <Text style={styles.title}>Goals System</Text>
-          <Text style={styles.subtext}>Define target transformations.</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Goals System</Text>
+          <Text style={[styles.subtext, { color: colors.textMuted }]}>Define target transformations.</Text>
         </View>
-        <TouchableOpacity style={styles.addButton} onPress={handleOpenAdd}>
-          <Text style={styles.addButtonText}>+ New</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TouchableOpacity style={[styles.addButton, { backgroundColor: colors.primary }]} onPress={handleOpenAdd}>
+            <Text style={styles.addButtonText}>+ New</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -349,165 +358,12 @@ export default function GoalsScreen({ sync }: Props) {
                 {/* Open Goal Space Button */}
                 <TouchableOpacity
                   style={styles.workspaceBtn}
-                  onPress={() => toggleExpandGoal(goal.id)}
+                  onPress={() => onNavigate('GoalWorkspace', { goalId: goal.id })}
                 >
                   <Text style={styles.workspaceBtnText}>
-                    {expandedGoalId === goal.id ? "Close Goal Space ▲" : "Open Goal Space ▼"}
+                    Open Goal Workspace →
                   </Text>
                 </TouchableOpacity>
-
-                {/* Expanded Goal Space Panel */}
-                {expandedGoalId === goal.id && (
-                  <View style={styles.expandedWorkspace}>
-                    {(() => {
-                      const structure = getGoalStructure(goal);
-                      if (structure === "CHECKLIST") {
-                        const goalTasks = tasks.filter((t: any) => t.goalId === goal.id && !t.title.startsWith("[Milestone]"));
-                        return (
-                          <View style={styles.workspaceSection}>
-                            <Text style={styles.workspaceSectionTitle}>Checklist Items</Text>
-                            {goalTasks.length === 0 ? (
-                              <Text style={styles.emptyTextTiny}>No items. Add one below!</Text>
-                            ) : (
-                              goalTasks.map((t: any) => (
-                                <View key={t.id} style={styles.checkItemRow}>
-                                  <TouchableOpacity
-                                    style={styles.checkboxTiny}
-                                    onPress={() => sync.saveTask({
-                                      ...t,
-                                      status: t.status === 'DONE' ? 'TODO' : 'DONE',
-                                      updatedAt: new Date().toISOString()
-                                    })}
-                                  >
-                                    <View style={t.status === 'DONE' ? styles.checkboxTinyChecked : styles.checkboxTinyUnchecked} />
-                                  </TouchableOpacity>
-                                  <Text style={[styles.checkItemText, t.status === 'DONE' && styles.lineThrough]}>{t.title}</Text>
-                                </View>
-                              ))
-                            )}
-                            <View style={styles.addInputRow}>
-                              <TextInput
-                                style={styles.tinyInput}
-                                placeholder="Add checklist item..."
-                                placeholderTextColor="#64748b"
-                                value={newChecklistText[goal.id] || ""}
-                                onChangeText={(text) => setNewChecklistText({ ...newChecklistText, [goal.id]: text })}
-                              />
-                              <TouchableOpacity
-                                style={styles.tinyAddBtn}
-                                onPress={() => handleAddChecklistTask(goal.id)}
-                              >
-                                <Text style={styles.tinyAddBtnText}>Add</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        );
-                      } else if (structure === "HIERARCHICAL") {
-                        return (
-                          <View style={styles.workspaceSection}>
-                            <Text style={styles.workspaceSectionTitle}>Sub-goals Tree</Text>
-                            {renderTreeNodes(goal.id, undefined)}
-                            <TouchableOpacity
-                              style={styles.addRootBtn}
-                              onPress={() => {
-                                setSubgoalParentId(undefined);
-                                setSubgoalGoalId(goal.id);
-                                setSubgoalModalVisible(true);
-                              }}
-                            >
-                              <Text style={styles.addRootBtnText}>+ Add Root Sub-goal</Text>
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      } else if (structure === "ROADMAP") {
-                        const goalRoadmaps = roadmaps.filter((r: any) => r.goalId === goal.id);
-                        return (
-                          <View style={styles.workspaceSection}>
-                            <Text style={styles.workspaceSectionTitle}>Linked Roadmaps</Text>
-                            {goalRoadmaps.length === 0 ? (
-                              <Text style={styles.emptyTextTiny}>No linked roadmaps.</Text>
-                            ) : (
-                              goalRoadmaps.map((r: any) => (
-                                <View key={r.id} style={styles.roadmapItemRow}>
-                                  <Text style={styles.roadmapItemTitle}>{r.title}</Text>
-                                  <Text style={styles.roadmapItemActive}>Active Path</Text>
-                                </View>
-                              ))
-                            )}
-                          </View>
-                        );
-                      } else {
-                        // SIMPLE (Default)
-                        const goalTasks = tasks.filter((t: any) => t.goalId === goal.id && !t.title.startsWith("[Milestone]"));
-                        const milestones = tasks.filter((t: any) => t.goalId === goal.id && t.title.startsWith("[Milestone]"));
-                        return (
-                          <View style={styles.workspaceSection}>
-                            {/* Milestones */}
-                            <Text style={styles.workspaceSectionTitle}>Milestones</Text>
-                            {milestones.length === 0 ? (
-                              <Text style={styles.emptyTextTiny}>No milestones defined.</Text>
-                            ) : (
-                              milestones.map((m: any) => (
-                                <View key={m.id} style={styles.checkItemRow}>
-                                  <TouchableOpacity
-                                    style={styles.checkboxTiny}
-                                    onPress={() => sync.saveTask({
-                                      ...m,
-                                      status: m.status === 'DONE' ? 'TODO' : 'DONE',
-                                      updatedAt: new Date().toISOString()
-                                    })}
-                                  >
-                                    <View style={m.status === 'DONE' ? styles.checkboxTinyChecked : styles.checkboxTinyUnchecked} />
-                                  </TouchableOpacity>
-                                  <Text style={[styles.checkItemText, m.status === 'DONE' && styles.lineThrough]}>
-                                    {m.title.replace("[Milestone] ", "")} {m.dueDate ? `(${m.dueDate.split("T")[0]})` : ""}
-                                  </Text>
-                                </View>
-                              ))
-                            )}
-
-                            {/* Checklist */}
-                            <Text style={[styles.workspaceSectionTitle, { marginTop: 12 }]}>Sub-goals</Text>
-                            {goalTasks.length === 0 ? (
-                              <Text style={styles.emptyTextTiny}>No sub-goals. Add one below!</Text>
-                            ) : (
-                              goalTasks.map((t: any) => (
-                                <View key={t.id} style={styles.checkItemRow}>
-                                  <TouchableOpacity
-                                    style={styles.checkboxTiny}
-                                    onPress={() => sync.saveTask({
-                                      ...t,
-                                      status: t.status === 'DONE' ? 'TODO' : 'DONE',
-                                      updatedAt: new Date().toISOString()
-                                    })}
-                                  >
-                                    <View style={t.status === 'DONE' ? styles.checkboxTinyChecked : styles.checkboxTinyUnchecked} />
-                                  </TouchableOpacity>
-                                  <Text style={[styles.checkItemText, t.status === 'DONE' && styles.lineThrough]}>{t.title}</Text>
-                                </View>
-                              ))
-                            )}
-                            <View style={styles.addInputRow}>
-                              <TextInput
-                                style={styles.tinyInput}
-                                placeholder="Add subgoal..."
-                                placeholderTextColor="#64748b"
-                                value={newChecklistText[goal.id] || ""}
-                                onChangeText={(text) => setNewChecklistText({ ...newChecklistText, [goal.id]: text })}
-                              />
-                              <TouchableOpacity
-                                style={styles.tinyAddBtn}
-                                onPress={() => handleAddChecklistTask(goal.id)}
-                              >
-                                <Text style={styles.tinyAddBtnText}>Add</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        );
-                      }
-                    })()}
-                  </View>
-                )}
               </View>
             );
           })
@@ -640,10 +496,10 @@ export default function GoalsScreen({ sync }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
   },
   header: {
     flexDirection: 'row',
@@ -652,20 +508,20 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 40,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: colors.surfaceBorder,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   subtext: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     marginTop: 2,
   },
   addButton: {
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
@@ -686,25 +542,25 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   emptyText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 16,
   },
   createBtn: {
-    backgroundColor: 'rgba(168, 85, 247, 0.1)',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#6366f1',
+    borderColor: colors.primary,
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,
   },
   createBtnText: {
-    color: '#6366f1',
+    color: colors.primary,
     fontWeight: 'bold',
   },
   goalCard: {
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 16,
     padding: 18,
     gap: 12,
@@ -719,8 +575,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tag: {
-    backgroundColor: 'rgba(236, 72, 153, 0.1)',
-    color: '#ec4899',
+    backgroundColor: colors.primaryLight,
+    color: colors.primary,
     fontSize: 10,
     fontWeight: 'bold',
     paddingVertical: 2,
@@ -729,8 +585,8 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   statusTag: {
-    backgroundColor: '#1e293b',
-    color: '#94a3b8',
+    backgroundColor: colors.bg,
+    color: colors.textMuted,
     fontSize: 10,
     fontWeight: 'bold',
     paddingVertical: 2,
@@ -739,12 +595,12 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   statusCompleted: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    color: '#10b981',
+    backgroundColor: colors.success + '20',
+    color: colors.success,
   },
   statusInProgress: {
-    backgroundColor: 'rgba(168, 85, 247, 0.1)',
-    color: '#6366f1',
+    backgroundColor: colors.primaryLight,
+    color: colors.primary,
   },
   actions: {
     flexDirection: 'row',
@@ -755,29 +611,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   actionText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },
   goalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   goalDesc: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: colors.textMuted,
     lineHeight: 18,
   },
   motivationBox: {
-    backgroundColor: 'rgba(168, 85, 247, 0.05)',
+    backgroundColor: colors.primaryLight,
     borderLeftWidth: 3,
-    borderLeftColor: '#6366f1',
+    borderLeftColor: colors.primary,
     padding: 10,
     borderRadius: 4,
   },
   motivationText: {
-    color: '#6366f1',
+    color: colors.primary,
     fontStyle: 'italic',
     fontSize: 12,
   },
@@ -790,22 +646,22 @@ const styles = StyleSheet.create({
   },
   progressLabel: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: colors.textMuted,
   },
   progressValue: {
     fontSize: 12,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
   },
   progressBarContainer: {
     height: 8,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.bg,
     borderRadius: 4,
     overflow: 'hidden',
   },
   progressBar: {
     height: '100%',
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     borderRadius: 4,
   },
   modalOverlay: {
@@ -816,9 +672,9 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '90%',
-    backgroundColor: '#131b2d',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 20,
     padding: 24,
     gap: 16,
@@ -826,7 +682,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: colors.text,
     marginBottom: 8,
   },
   formGroup: {
@@ -835,16 +691,16 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: colors.text,
   },
   input: {
     height: 40,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 8,
     paddingHorizontal: 12,
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 14,
   },
   pickerRow: {
@@ -854,19 +710,19 @@ const styles = StyleSheet.create({
   pickerBtn: {
     flex: 1,
     height: 32,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 6,
     justifyContent: 'center',
     alignItems: 'center',
   },
   pickerBtnActive: {
-    backgroundColor: '#6366f1',
-    borderColor: '#6366f1',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   pickerBtnText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -885,11 +741,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   cancelBtnText: {
-    color: '#94a3b8',
+    color: colors.textMuted,
     fontWeight: '600',
   },
   saveBtn: {
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 8,
@@ -899,22 +755,22 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   workspaceBtn: {
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.surfaceBorder,
     borderRadius: 8,
     paddingVertical: 10,
     alignItems: 'center',
     marginTop: 8,
   },
   workspaceBtnText: {
-    color: '#cbd5e1',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '600',
   },
   expandedWorkspace: {
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: colors.surfaceBorder,
     paddingTop: 12,
     marginTop: 8,
     gap: 12,
@@ -925,7 +781,7 @@ const styles = StyleSheet.create({
   workspaceSectionTitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#cbd5e1',
+    color: colors.text,
     marginBottom: 4,
   },
   checkItemRow: {
@@ -939,7 +795,7 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 3,
     borderWidth: 1.5,
-    borderColor: '#94a3b8',
+    borderColor: colors.textMuted,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -951,16 +807,16 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 2,
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
   },
   checkItemText: {
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 13,
     flex: 1,
   },
   lineThrough: {
     textDecorationLine: 'line-through',
-    color: '#64748b',
+    color: colors.textMuted,
   },
   addInputRow: {
     flexDirection: 'row',
@@ -970,16 +826,16 @@ const styles = StyleSheet.create({
   tinyInput: {
     flex: 1,
     height: 32,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 6,
     paddingHorizontal: 8,
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 12,
   },
   tinyAddBtn: {
-    backgroundColor: '#6366f1',
+    backgroundColor: colors.primary,
     paddingHorizontal: 12,
     height: 32,
     borderRadius: 6,
@@ -992,7 +848,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   subgoalText: {
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 13,
     marginLeft: 6,
   },
@@ -1000,22 +856,22 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     paddingHorizontal: 6,
     borderRadius: 4,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.bg,
   },
   treeAddBtnText: {
-    color: '#6366f1',
+    color: colors.primary,
     fontSize: 10,
     fontWeight: '600',
   },
   addRootBtn: {
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.bg,
     borderRadius: 6,
     paddingVertical: 6,
     alignItems: 'center',
     marginTop: 8,
   },
   addRootBtnText: {
-    color: '#cbd5e1',
+    color: colors.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -1024,22 +880,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 10,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: colors.surfaceBorder,
     borderRadius: 8,
   },
   roadmapItemTitle: {
-    color: '#f8fafc',
+    color: colors.text,
     fontSize: 13,
     fontWeight: '600',
   },
   roadmapItemActive: {
-    color: '#6366f1',
+    color: colors.primary,
     fontSize: 10,
   },
   emptyTextTiny: {
-    color: '#64748b',
+    color: colors.textMuted,
     fontSize: 12,
     fontStyle: 'italic',
   },

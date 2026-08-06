@@ -13,6 +13,7 @@ interface Props {
 export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, deleteTask }: Props) {
   const [showModal, setShowModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [formTab, setFormTab] = useState<"basic" | "advanced">("basic");
 
   // Form states
   const [title, setTitle] = useState("");
@@ -90,6 +91,7 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
     setGoalId("");
     setProjectId("");
     setRoadmapNodeId("");
+    setFormTab("basic");
     setShowModal(true);
   };
 
@@ -109,6 +111,7 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
     setGoalId(task.goalId || "");
     setProjectId(task.projectId || "");
     setRoadmapNodeId(task.roadmapNodeId || "");
+    setFormTab("basic");
     setShowModal(true);
   };
 
@@ -243,9 +246,9 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
 
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
                       {task.dueDate && (
-                        <span>📅 {new Date(task.dueDate).toLocaleDateString()}</span>
+                        <span>Due: {new Date(task.dueDate).toLocaleDateString()}</span>
                       )}
-                      <span>⏱ {task.estimatedTime}m est</span>
+                      <span>Est: {task.estimatedTime}m</span>
                     </div>
 
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--surface-border)", paddingTop: "8px", marginTop: "4px" }}>
@@ -336,146 +339,185 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
               </button>
             </div>
             <div className="modal-body">
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <label style={{ fontSize: "13px", fontWeight: "600" }}>Task Title</label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="e.g. Implement JWT Filters"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
+              <div style={{ display: "flex", borderBottom: "1px solid var(--surface-border)", marginBottom: "16px", gap: "16px" }}>
+                <button 
+                  type="button"
+                  className="btn" 
+                  style={{ 
+                    borderRadius: "0", 
+                    border: "none", 
+                    borderBottom: formTab === "basic" ? "2px solid var(--primary)" : "none", 
+                    backgroundColor: "transparent",
+                    color: formTab === "basic" ? "var(--primary)" : "var(--text-muted)",
+                    padding: "8px 0",
+                    fontWeight: formTab === "basic" ? "700" : "500",
+                    fontSize: "13px"
+                  }}
+                  onClick={() => setFormTab("basic")}
+                >
+                  Basic Details
+                </button>
+                <button 
+                  type="button"
+                  className="btn" 
+                  style={{ 
+                    borderRadius: "0", 
+                    border: "none", 
+                    borderBottom: formTab === "advanced" ? "2px solid var(--primary)" : "none", 
+                    backgroundColor: "transparent",
+                    color: formTab === "advanced" ? "var(--primary)" : "var(--text-muted)",
+                    padding: "8px 0",
+                    fontWeight: formTab === "advanced" ? "700" : "500",
+                    fontSize: "13px"
+                  }}
+                  onClick={() => setFormTab("advanced")}
+                >
+                  Advanced Settings
+                </button>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <label style={{ fontSize: "13px", fontWeight: "600" }}>Description</label>
-                <textarea
-                  className="textarea"
-                  rows={2}
-                  placeholder="Write clear instructions for this task..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
+              {formTab === "basic" ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                    <label style={{ fontSize: "13px", fontWeight: "600" }}>Task Title</label>
+                    <input
+                      type="text"
+                      className="input"
+                      placeholder="e.g. Implement JWT Filters"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </div>
 
-              <div className="grid-cols-2" style={{ gap: "12px" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                  <label style={{ fontSize: "13px", fontWeight: "600" }}>Life Area / Category</label>
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center", width: "100%" }}>
-                    {!isAddingCategory ? (
-                      <>
-                        <select className="select" style={{ flexGrow: 1 }} value={lifeArea} onChange={(e) => setLifeArea(e.target.value)}>
-                          {lifeAreas.map((area) => (
-                            <option key={area} value={area}>
-                              {area}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          className="btn btn-secondary"
-                          style={{ padding: "4px 8px", fontSize: "12px", height: "34px" }}
-                          onClick={() => {
-                            setIsAddingCategory(true);
-                            setCategoryError("");
-                          }}
-                        >
-                          + Custom
-                        </button>
-                      </>
-                    ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", width: "100%" }}>
-                        <div style={{ display: "flex", gap: "4px", alignItems: "center", width: "100%" }}>
-                          <input
-                            type="text"
-                            className="input"
-                            placeholder="New category..."
-                            style={{ flexGrow: 1, padding: "6px 10px", fontSize: "13px", height: "34px" }}
-                            value={newCategoryInput}
-                            onChange={(e) => {
-                              setNewCategoryInput(e.target.value);
-                              setCategoryError("");
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") handleSaveCategory();
-                            }}
-                            autoFocus
-                          />
-                          <button
-                            className="btn btn-primary"
-                            style={{ padding: "6px 10px", fontSize: "11px", height: "34px" }}
-                            onClick={handleSaveCategory}
-                          >
-                            Save
-                          </button>
-                          <button
-                            className="btn btn-secondary"
-                            style={{ padding: "6px 10px", fontSize: "11px", height: "34px", color: "var(--danger)", borderColor: "rgba(239, 68, 68, 0.2)" }}
-                            onClick={() => {
-                              setIsAddingCategory(false);
-                              setNewCategoryInput("");
-                              setCategoryError("");
-                            }}
-                          >
-                            ✕
-                          </button>
-                        </div>
-                        {categoryError && (
-                          <span style={{ fontSize: "10px", color: "var(--danger)", fontWeight: "600", marginTop: "2px" }}>
-                            {categoryError}
-                          </span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                    <label style={{ fontSize: "13px", fontWeight: "600" }}>Description</label>
+                    <textarea
+                      className="textarea"
+                      rows={2}
+                      placeholder="Write clear instructions for this task..."
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="grid-cols-2" style={{ gap: "12px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <label style={{ fontSize: "13px", fontWeight: "600" }}>Life Area / Category</label>
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center", width: "100%" }}>
+                        {!isAddingCategory ? (
+                          <>
+                            <select className="select" style={{ flexGrow: 1 }} value={lifeArea} onChange={(e) => setLifeArea(e.target.value)}>
+                              {lifeAreas.map((area) => (
+                                <option key={area} value={area}>
+                                  {area}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: "4px 8px", fontSize: "12px", height: "34px" }}
+                              onClick={() => {
+                                setIsAddingCategory(true);
+                                setCategoryError("");
+                              }}
+                            >
+                              + Custom
+                            </button>
+                          </>
+                        ) : (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "4px", width: "100%" }}>
+                            <div style={{ display: "flex", gap: "4px", alignItems: "center", width: "100%" }}>
+                              <input
+                                type="text"
+                                className="input"
+                                placeholder="New category..."
+                                style={{ flexGrow: 1, padding: "6px 10px", fontSize: "13px", height: "34px" }}
+                                value={newCategoryInput}
+                                onChange={(e) => {
+                                  setNewCategoryInput(e.target.value);
+                                  setCategoryError("");
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleSaveCategory();
+                                }}
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                style={{ padding: "6px 10px", fontSize: "11px", height: "34px" }}
+                                onClick={handleSaveCategory}
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: "6px 10px", fontSize: "11px", height: "34px", color: "var(--danger)", borderColor: "rgba(239, 68, 68, 0.2)" }}
+                                onClick={() => {
+                                  setIsAddingCategory(false);
+                                  setNewCategoryInput("");
+                                  setCategoryError("");
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                            {categoryError && (
+                              <span style={{ fontSize: "10px", color: "var(--danger)", fontWeight: "600", marginTop: "2px" }}>
+                                {categoryError}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <label style={{ fontSize: "13px", fontWeight: "600" }}>Priority</label>
+                      <select className="select" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="HIGH">High</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid-cols-2" style={{ gap: "12px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <label style={{ fontSize: "13px", fontWeight: "600" }}>Due Date & Time</label>
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <input
+                          type="date"
+                          className="input"
+                          style={{ flex: 1 }}
+                          value={dueDate}
+                          onChange={(e) => setDueDate(e.target.value)}
+                        />
+                        <input
+                          type="time"
+                          className="input"
+                          style={{ width: "100px" }}
+                          value={dueTime}
+                          onChange={(e) => setDueTime(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <label style={{ fontSize: "13px", fontWeight: "600" }}>Status</label>
+                      <select className="select" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
+                        <option value="TODO">To Do</option>
+                        <option value="IN_PROGRESS">In Progress</option>
+                        <option value="DONE">Done</option>
+                        <option value="BACKLOG">Backlog</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                  <label style={{ fontSize: "13px", fontWeight: "600" }}>Priority</label>
-                  <select className="select" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid-cols-2" style={{ gap: "12px" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                  <label style={{ fontSize: "13px", fontWeight: "600" }}>Due Date & Time</label>
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    <input
-                      type="date"
-                      className="input"
-                      style={{ flex: 1 }}
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                    />
-                    <input
-                      type="time"
-                      className="input"
-                      style={{ width: "100px" }}
-                      value={dueTime}
-                      onChange={(e) => setDueTime(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                  <label style={{ fontSize: "13px", fontWeight: "600" }}>Status</label>
-                  <select className="select" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
-                    <option value="TODO">To Do</option>
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="DONE">Done</option>
-                    <option value="BACKLOG">Backlog</option>
-                  </select>
-                </div>
-              </div>
-
-              <details style={{ marginTop: "12px", borderTop: "1px solid var(--surface-border)", paddingTop: "12px" }}>
-                <summary style={{ fontSize: "13px", fontWeight: "700", cursor: "pointer", color: "var(--primary)", display: "flex", alignItems: "center", gap: "6px", userSelect: "none" }}>
-                  <span>⚙️ Additional Settings (Time, Recurrence, Links)</span>
-                </summary>
-                <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                   <div className="grid-cols-2" style={{ gap: "12px" }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                       <label style={{ fontSize: "13px", fontWeight: "600" }}>Estimated Time (minutes)</label>
@@ -547,7 +589,7 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
                     </div>
                   </div>
                 </div>
-              </details>
+              )}
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setShowModal(false)}>

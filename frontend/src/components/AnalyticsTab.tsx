@@ -140,7 +140,7 @@ ${stats.lessons.map(l => `- ${l}`).join("\n")}
 Gratitude:
 ${stats.gratitude.map(g => `- ${g}`).join("\n")}
 
-Powered by LifeOS`;
+Powered by Crow`;
 
     navigator.clipboard.writeText(text);
     setReportCopied(true);

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate, Link } from "react-router-dom";
 import { login, googleLogin } from "../api/authApi";
+import api from "../api/axios";
 import type { LoginFormData } from "../types/auth";
 import { saveTokens } from "../utils/auth";
 import { GoogleLogin } from "@react-oauth/google";
@@ -19,6 +20,12 @@ function LoginPage() {
 
   const [showColdStartNotice, setShowColdStartNotice] = useState(false);
 
+  // 1. Server pre-warming on mount
+  useEffect(() => {
+    api.get("/health").catch(() => {});
+  }, []);
+
+  // 2. Cold-start feedback timer
   useEffect(() => {
     let timer: any;
     if (isSubmitting || isVerifyingGoogle) {
@@ -50,9 +57,10 @@ function LoginPage() {
       const response = await googleLogin(credentialResponse.credential);
       saveTokens(response.accessToken, response.refreshToken);
       navigate("/");
-    } catch (error) {
-      console.error(error);
-      setErrorVal("Google login failed. Verify console setup.");
+    } catch (error: any) {
+      console.error("Google authentication failed:", error);
+      const message = error?.response?.data?.message || "Google authentication failed on the server. Please try again.";
+      setErrorVal(message);
     } finally {
       setIsVerifyingGoogle(false);
     }
@@ -61,10 +69,11 @@ function LoginPage() {
   return (
     <div className="auth-container">
       <div className="auth-card">
-        <div>
-          <h1 className="auth-title">LifeOS</h1>
-          <p style={{ color: "var(--text-muted)", fontSize: "14px", margin: 0, textAlign: "center" }}>
-            Optimize your execution layer and track growth
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
+          <img src="/logo.png" alt="Crow Logo" style={{ width: "64px", height: "64px", borderRadius: "12px" }} />
+          <h1 className="auth-title" style={{ margin: 0 }}>Crow</h1>
+          <p style={{ color: "var(--text-muted)", fontSize: "14px", margin: 0, textAlign: "center", fontWeight: "500" }}>
+            Where life's chaos becomes clarity.
           </p>
         </div>
 

@@ -54,4 +54,15 @@ public class Note extends BaseEntity {
     private String content;
 
     private String category;
+
+    @Column(name = "is_archived", nullable = false)
+    private boolean archived = false;
+
+    @Column(name = "is_pinned", nullable = false)
+    private boolean pinned = false;
+
+    @Column(name = "is_favorite", nullable = false)
+    private boolean favorite = false;
+
+    private String tags;
 }

@@ -1,110 +1,230 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Svg, { Circle, Rect, Path, Line } from 'react-native-svg';
 
 import { useMobileSync } from './src/hooks/useMobileSync';
+import { ThemeProvider, useTheme } from './src/hooks/ThemeContext';
 import DashboardScreen from './src/screens/DashboardScreen';
 import GoalsScreen from './src/screens/GoalsScreen';
 import TasksScreen from './src/screens/TasksScreen';
+import ReflectionsScreen from './src/screens/ReflectionsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
-import { getAccessToken } from './src/utils/auth';
+import TimetableScreen from './src/screens/TimetableScreen';
+
+// Stack details
+import NoteEditorScreen from './src/screens/NoteEditorScreen';
+import GoalWorkspaceScreen from './src/screens/GoalWorkspaceScreen';
+import AnalyticsScreen from './src/screens/AnalyticsScreen';
 
 const Tab = createBottomTabNavigator();
+const Stack = createNativeStackNavigator();
 
-export default function App() {
+function MainTabs({ sync, onLoginStateChange, navigation }: any) {
+  const { colors } = useTheme();
+
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.surfaceBorder,
+          height: 64,
+          paddingBottom: 8,
+          paddingTop: 8,
+        },
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
+        headerShown: false,
+        tabBarIcon: ({ color, size }) => {
+          if (route.name === 'Dashboard') {
+            return (
+              <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="3" width="7" height="9" rx="1" />
+                <Rect x="14" y="3" width="7" height="5" rx="1" />
+                <Rect x="14" y="12" width="7" height="9" rx="1" />
+                <Rect x="3" y="16" width="7" height="5" rx="1" />
+              </Svg>
+            );
+          } else if (route.name === 'Goals') {
+            return (
+              <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx="12" cy="12" r="10" />
+                <Circle cx="12" cy="12" r="6" />
+                <Circle cx="12" cy="12" r="2" />
+              </Svg>
+            );
+          } else if (route.name === 'Tasks') {
+            return (
+              <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <Path d="m9 16 2 2 4-4" />
+                <Line x1="3" y1="10" x2="21" y2="10" />
+              </Svg>
+            );
+          } else if (route.name === 'Timetable') {
+            return (
+              <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <Path d="M12 14v4" />
+                <Path d="M8 16h8" />
+                <Line x1="16" y1="2" x2="16" y2="6" />
+                <Line x1="8" y1="2" x2="8" y2="6" />
+                <Line x1="3" y1="10" x2="21" y2="10" />
+              </Svg>
+            );
+          } else if (route.name === 'Reflections') {
+            return (
+              <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+                <Path d="M6 6h10" />
+                <Path d="M6 10h10" />
+              </Svg>
+            );
+          }
+          return null;
+        },
+      })}
+    >
+      <Tab.Screen name="Dashboard">
+        {props => (
+          <DashboardScreen
+            {...props}
+            sync={sync}
+            navigation={navigation}
+            onNavigate={(screen, params) => navigation.navigate(screen, params)}
+          />
+        )}
+      </Tab.Screen>
+      <Tab.Screen name="Goals">
+        {props => (
+          <GoalsScreen
+            {...props}
+            sync={sync}
+            navigation={navigation}
+            onNavigate={(screen, params) => navigation.navigate(screen, params)}
+          />
+        )}
+      </Tab.Screen>
+      <Tab.Screen name="Tasks">
+        {props => <TasksScreen {...props} sync={sync} navigation={navigation} />}
+      </Tab.Screen>
+      <Tab.Screen name="Timetable">
+        {props => (
+          <TimetableScreen
+            {...props}
+            sync={sync}
+            navigation={navigation}
+          />
+        )}
+      </Tab.Screen>
+      <Tab.Screen name="Reflections">
+        {props => (
+          <ReflectionsScreen
+            {...props}
+            sync={sync}
+            navigation={navigation}
+            onNavigate={(screen, params) => navigation.navigate(screen, params)}
+          />
+        )}
+      </Tab.Screen>
+    </Tab.Navigator>
+  );
+}
+
+import { getAccessToken } from './src/utils/auth';
+import AuthScreen from './src/screens/AuthScreen';
+
+function AppContent() {
   const sync = useMobileSync();
-  const [loginCount, setLoginCount] = useState(0);
+  const { theme, colors } = useTheme();
+  const [userToken, setUserToken] = useState<string | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
-  // Re-run triggers on login state changes
-  const handleLoginStateChange = () => {
-    setLoginCount(prev => prev + 1);
+  const checkAuthToken = async () => {
+    const token = await getAccessToken();
+    setUserToken(token);
+    setCheckingAuth(false);
   };
 
-  if (sync.isLoading) {
+  React.useEffect(() => {
+    checkAuthToken();
+  }, [sync.syncStatus]);
+
+  const handleLoginSuccess = () => {
+    checkAuthToken();
+  };
+
+  const handleLogoutSuccess = () => {
+    setUserToken(null);
+  };
+
+  if (sync.isLoading || checkingAuth) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366f1" />
+      <View style={[styles.loadingContainer, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
     <NavigationContainer>
-      <Tab.Navigator
-        screenOptions={({ route }) => ({
-          tabBarStyle: {
-            backgroundColor: '#131b2d',
-            borderTopColor: '#1e293b',
-            height: 64,
-            paddingBottom: 8,
-            paddingTop: 8,
-          },
-          tabBarActiveTintColor: '#6366f1',
-          tabBarInactiveTintColor: '#94a3b8',
-          headerShown: false,
-          tabBarIcon: ({ color, size }) => {
-            if (route.name === 'Dashboard') {
-              return (
-                <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="3" width="7" height="9" rx="1" />
-                  <Rect x="14" y="3" width="7" height="5" rx="1" />
-                  <Rect x="14" y="12" width="7" height="9" rx="1" />
-                  <Rect x="3" y="16" width="7" height="5" rx="1" />
-                </Svg>
-              );
-            } else if (route.name === 'Goals') {
-              return (
-                <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <Circle cx="12" cy="12" r="10" />
-                  <Circle cx="12" cy="12" r="6" />
-                  <Circle cx="12" cy="12" r="2" />
-                </Svg>
-              );
-            } else if (route.name === 'Tasks') {
-              return (
-                <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                  <Path d="m9 16 2 2 4-4" />
-                  <Line x1="3" y1="10" x2="21" y2="10" />
-                </Svg>
-              );
-            } else if (route.name === 'Settings') {
-              return (
-                <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <Circle cx="12" cy="12" r="3" />
-                  <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </Svg>
-              );
-            }
-            return null;
-          },
-        })}
-      >
-        <Tab.Screen name="Dashboard">
-          {props => <DashboardScreen {...props} sync={sync} onNavigate={(screen) => props.navigation.navigate(screen)} />}
-        </Tab.Screen>
-        <Tab.Screen name="Goals">
-          {props => <GoalsScreen {...props} sync={sync} />}
-        </Tab.Screen>
-        <Tab.Screen name="Tasks">
-          {props => <TasksScreen {...props} sync={sync} />}
-        </Tab.Screen>
-        <Tab.Screen name="Settings">
-          {props => <SettingsScreen {...props} sync={sync} onLoginStateChange={handleLoginStateChange} />}
-        </Tab.Screen>
-      </Tab.Navigator>
-      <StatusBar style="light" />
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        {!userToken ? (
+          <Stack.Screen name="Auth">
+            {props => <AuthScreen {...props} onLoginSuccess={handleLoginSuccess} />}
+          </Stack.Screen>
+        ) : (
+          <>
+            <Stack.Screen name="MainTabs">
+              {props => (
+                <MainTabs
+                  {...props}
+                  sync={sync}
+                  onLoginStateChange={handleLoginSuccess}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="NoteEditor">
+              {props => <NoteEditorScreen {...props} sync={sync} />}
+            </Stack.Screen>
+            <Stack.Screen name="GoalWorkspace">
+              {props => <GoalWorkspaceScreen {...props} sync={sync} />}
+            </Stack.Screen>
+            <Stack.Screen name="Analytics">
+              {props => <AnalyticsScreen {...props} sync={sync} />}
+            </Stack.Screen>
+            <Stack.Screen name="Settings">
+              {props => (
+                <SettingsScreen
+                  {...props}
+                  sync={sync}
+                  onLoginStateChange={handleLogoutSuccess}
+                />
+              )}
+            </Stack.Screen>
+          </>
+        )}
+      </Stack.Navigator>
+      <StatusBar style={theme === 'light' ? 'dark' : 'light'} />
     </NavigationContainer>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#090d16',
     justifyContent: 'center',
     alignItems: 'center',
   },

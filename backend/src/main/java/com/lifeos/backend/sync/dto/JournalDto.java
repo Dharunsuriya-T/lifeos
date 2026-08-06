@@ -13,6 +13,9 @@ public record JournalDto(
     String gratitude,
     String mood,
     String energyLevel,
+    String title,
+    boolean isArchived,
+    String tags,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {}

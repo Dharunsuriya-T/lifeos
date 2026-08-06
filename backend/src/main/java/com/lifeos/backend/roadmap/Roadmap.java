@@ -33,6 +33,9 @@ public class Roadmap extends BaseEntity {
 
     private String description;
 
+    @Column(name = "parent_roadmap_node_id")
+    private UUID parentRoadmapNodeId;
+
     @Column(name = "is_template", nullable = false)
     private boolean isTemplate;
 

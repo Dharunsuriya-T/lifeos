@@ -20,7 +20,14 @@ public class GoogleTokenService {
             @Value("${google.client-id}") String clientId
     ) {
         this.verifier = new GoogleIdTokenVerifier.Builder(
-                new NetHttpTransport(),
+                new NetHttpTransport.Builder()
+                        .setConnectionFactory(url -> {
+                            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                            conn.setConnectTimeout(5000);
+                            conn.setReadTimeout(5000);
+                            return conn;
+                        })
+                        .build(),
                 GsonFactory.getDefaultInstance()
         )
                 .setAudience(Collections.singletonList(clientId))

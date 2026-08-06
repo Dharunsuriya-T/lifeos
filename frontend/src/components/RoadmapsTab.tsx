@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Roadmap, RoadmapNode, Goal, Task, Note, Habit } from "../types/lifeOs";
 import { GoalWorkspace } from "./GoalWorkspace";
+import { calculateRoadmapProgress } from "../utils/calculators";
 
 interface Props {
   roadmaps: Roadmap[];
@@ -226,11 +227,12 @@ export function RoadmapsTab({
         ) : (
           <div className="grid-cols-2">
             {goals.map((goal) => {
-              const goalRoadmap = roadmaps.find((r) => r.goalId === goal.id);
-              const goalNodes = goalRoadmap ? roadmapNodes.filter((n) => n.roadmapId === goalRoadmap.id) : [];
-              const totalSteps = goalNodes.length;
-              const completedSteps = goalNodes.filter((n) => n.status === "COMPLETED").length;
-              const progressPct = totalSteps ? Math.round((completedSteps / totalSteps) * 100) : 0;
+              const goalRoadmap = roadmaps.find((r) => r.goalId === goal.id && !r.parentRoadmapNodeId);
+              const goalRoadmaps = roadmaps.filter((r) => r.goalId === goal.id);
+              const allTreeNodes = roadmapNodes.filter((n) => goalRoadmaps.some((r) => r.id === n.roadmapId));
+              const totalSteps = allTreeNodes.length;
+              const completedSteps = allTreeNodes.filter((n) => n.status === "COMPLETED").length;
+              const progressPct = goalRoadmap ? calculateRoadmapProgress(goalRoadmap.id, roadmapNodes, tasks, roadmaps) : 0;
 
               return (
                 <div key={goal.id} className="card" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { clearTokens, getRefreshToken } from "../utils/auth";
+import { clearSessionAndUserData, getRefreshToken } from "../utils/auth";
 import { logout } from "../api/authApi";
 import { useLifeOsSync } from "../hooks/useLifeOsSync";
 import { useGoogleLogin } from "@react-oauth/google";
@@ -16,9 +16,10 @@ import { JournalTab } from "../components/JournalTab";
 import { HabitsTab } from "../components/HabitsTab";
 import { HorizonGoalsTab } from "../components/HorizonGoalsTab";
 import { AnalyticsTab } from "../components/AnalyticsTab";
+import { TimetableTab } from "../components/TimetableTab";
 import api from "../api/axios";
 
-type Tab = "dashboard" | "goals" | "roadmaps" | "tasks" | "notes" | "journal" | "habits" | "learning" | "analytics";
+type Tab = "dashboard" | "goals" | "roadmaps" | "tasks" | "notes" | "journal" | "habits" | "learning" | "analytics" | "timetable";
 
 const ICONS: Record<Tab, React.ReactNode> = {
   dashboard: (
@@ -82,6 +83,16 @@ const ICONS: Record<Tab, React.ReactNode> = {
       <line x1="12" y1="20" x2="12" y2="4" />
       <line x1="6" y1="20" x2="6" y2="14" />
     </svg>
+  ),
+  timetable: (
+    <svg className="nav-icon-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+      <path d="M12 14v4" />
+      <path d="M8 16h8" />
+    </svg>
   )
 };
 
@@ -92,8 +103,8 @@ function DashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userName, setUserName] = useState("User");
   const [userEmail, setUserEmail] = useState("");
-  const [theme, setTheme] = useState<"light" | "dark">(
-    () => (localStorage.getItem("lifeos_theme") as "light" | "dark") || "dark"
+  const [themePreference, setThemePreference] = useState<"light" | "dark" | "system">(
+    () => (localStorage.getItem("lifeos_theme_preference") as "light" | "dark" | "system") || "system"
   );
   const [accentColor, setAccentColor] = useState<string>(
     () => localStorage.getItem("lifeos_accent") || "slate"
@@ -114,8 +125,8 @@ function DashboardPage() {
 
   const TOUR_STEPS = [
     {
-      title: "Welcome to LifeOS",
-      content: "Let's take a quick 1-minute tour of your digital growth space. LifeOS runs offline-first and syncs securely to your personal Google Drive or local JSON backups.",
+      title: "Welcome to Crow",
+      content: "Let's take a quick 1-minute tour of your digital growth space. Crow runs offline-first and syncs securely to your personal Google Drive or local JSON backups.",
     },
     {
       title: "1. Priority-Driven Dashboard",
@@ -285,16 +296,38 @@ function DashboardPage() {
 
   // Theme effect
   useEffect(() => {
-    if (theme === "dark") {
-      document.body.classList.add("dark-theme");
-    } else {
-      document.body.classList.remove("dark-theme");
+    const applyTheme = () => {
+      let resolvedTheme: "light" | "dark" = "dark";
+      if (themePreference === "system") {
+        resolvedTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      } else {
+        resolvedTheme = themePreference;
+      }
+
+      if (resolvedTheme === "dark") {
+        document.body.classList.add("dark-theme");
+      } else {
+        document.body.classList.remove("dark-theme");
+      }
+    };
+
+    applyTheme();
+    localStorage.setItem("lifeos_theme_preference", themePreference);
+
+    if (themePreference === "system") {
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      const handler = () => applyTheme();
+      mediaQuery.addEventListener("change", handler);
+      return () => mediaQuery.removeEventListener("change", handler);
     }
-    localStorage.setItem("lifeos_theme", theme);
-  }, [theme]);
+  }, [themePreference]);
 
   const toggleTheme = () => {
-    setTheme(prev => (prev === "dark" ? "light" : "dark"));
+    setThemePreference(prev => {
+      if (prev === "system") return "light";
+      if (prev === "light") return "dark";
+      return "system";
+    });
   };
 
   const logoutHandler = () => {
@@ -306,7 +339,7 @@ function DashboardPage() {
     } catch (error) {
       console.error("Logout error: ", error);
     }
-    clearTokens();
+    clearSessionAndUserData();
     navigate("/login");
   };
 
@@ -336,6 +369,9 @@ function DashboardPage() {
             habitLogs={sync.habitLogs}
             journals={sync.journals}
             horizonGoals={sync.horizonGoals}
+            timetables={sync.timetables}
+            timetableActivities={sync.timetableActivities}
+            timetableAssignments={sync.timetableAssignments}
             syncStatus={sync.syncStatus}
             retryCount={sync.retryCount}
             triggerSync={sync.triggerSync}
@@ -406,6 +442,23 @@ function DashboardPage() {
         );
       case "journal":
         return <JournalTab journals={sync.journals} saveJournal={sync.saveJournal} deleteJournal={sync.deleteEntity} />;
+      case "timetable":
+        return (
+          <TimetableTab
+            timetables={sync.timetables}
+            timetableActivities={sync.timetableActivities}
+            weeklySchedules={sync.weeklySchedules}
+            timetableOverrides={sync.timetableOverrides}
+            timetableAssignments={sync.timetableAssignments}
+            saveTimetable={sync.saveTimetable}
+            saveWeeklySchedule={sync.saveWeeklySchedule}
+            saveTimetableOverride={sync.saveTimetableOverride}
+            saveTimetableAssignment={sync.saveTimetableAssignment}
+            deleteEntity={sync.deleteEntity}
+            tasks={sync.tasks}
+            journals={sync.journals}
+          />
+        );
       case "habits":
         return (
           <HabitsTab
@@ -452,6 +505,7 @@ function DashboardPage() {
     { id: "notes", label: "Notes" },
     { id: "journal", label: "Daily Reflections" },
     { id: "habits", label: "Habit Tracker" },
+    { id: "timetable", label: "Timetable Planner" },
     { id: "learning", label: "Horizon Goals" },
     { id: "analytics", label: "Analytics Engine" },
   ];
@@ -460,9 +514,12 @@ function DashboardPage() {
     <div className="app-container">
       {/* Sidebar navigation */}
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="brand">
-          <div className="brand-logo">L</div>
-          <span className="brand-name">LifeOS</span>
+        <div className="brand" style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <img src="/logo.png" alt="Crow Logo" style={{ width: "32px", height: "32px", borderRadius: "8px" }} />
+          <div style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
+            <span className="brand-name" style={{ lineHeight: "1.1", fontSize: "16px", fontWeight: "700" }}>Crow</span>
+            <span style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: "500" }}>Chaos to Clarity</span>
+          </div>
         </div>
 
         <nav className="nav-menu">
@@ -491,7 +548,23 @@ function DashboardPage() {
             onClick={toggleTheme}
             style={{ width: "100%", padding: "8px 12px", display: "flex", gap: "10px", alignItems: "center", justifyContent: "center" }}
           >
-            {theme === "dark" ? (
+            {themePreference === "system" ? (
+              <>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                </svg>
+                <span>System Mode</span>
+              </>
+            ) : themePreference === "dark" ? (
+              <>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+                <span>Dark Mode</span>
+              </>
+            ) : (
               <>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="5"/>
@@ -505,13 +578,6 @@ function DashboardPage() {
                   <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
                 </svg>
                 <span>Light Mode</span>
-              </>
-            ) : (
-              <>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-                </svg>
-                <span>Dark Mode</span>
               </>
             )}
           </button>
@@ -646,7 +712,7 @@ function DashboardPage() {
           </button>
           
           <div className="header-breadcrumbs">
-            <span className="breadcrumb-parent">LifeOS</span>
+            <span className="breadcrumb-parent">Crow</span>
             <span className="breadcrumb-separator">/</span>
             <span className="breadcrumb-current">
               {navMenuItems.find((item) => item.id === activeTab)?.label}
@@ -668,7 +734,17 @@ function DashboardPage() {
 
             {/* Theme Toggle */}
             <button className="theme-icon-btn" onClick={toggleTheme} title="Toggle Theme">
-              {theme === "dark" ? (
+              {themePreference === "system" ? (
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                </svg>
+              ) : themePreference === "dark" ? (
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+              ) : (
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="5"/>
                   <line x1="12" y1="1" x2="12" y2="3"/>
@@ -679,10 +755,6 @@ function DashboardPage() {
                   <line x1="21" y1="12" x2="23" y2="12"/>
                   <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
                   <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
                 </svg>
               )}
             </button>

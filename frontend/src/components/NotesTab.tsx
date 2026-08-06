@@ -37,6 +37,9 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [showArchived, setShowArchived] = useState(false);
+  const [sortBy, setSortBy] = useState<"updated" | "created" | "title">("updated");
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
   // Edit states
   const [isEditing, setIsEditing] = useState(false);
@@ -47,6 +50,12 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
   const [taskId, setTaskId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [roadmapNodeId, setRoadmapNodeId] = useState("");
+  
+  // New note state flags
+  const [isPinned, setIsPinned] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [isArchived, setIsArchived] = useState(false);
+  const [tags, setTags] = useState("");
 
   const [customCategories, setCustomCategories] = useState<string[]>(() => {
     try {
@@ -138,15 +147,67 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
     setCategoryError("");
   };
 
+  // Extract all tags from notes
+  const allTags = useMemo(() => {
+    const tagsSet = new Set<string>();
+    notes.forEach((n) => {
+      if (n.tags) {
+        n.tags.split(",").forEach((t) => {
+          const trimmed = t.trim();
+          if (trimmed) tagsSet.add(trimmed);
+        });
+      }
+    });
+    return Array.from(tagsSet);
+  }, [notes]);
+
   // Filter notes
-  const filteredNotes = notes.filter((n) => {
-    const matchesSearch =
-      n.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (n.content && n.content.toLowerCase().includes(searchQuery.toLowerCase()));
-    const noteCat = n.category || "Unclassified";
-    const matchesCategory = selectedCategory === "All" || noteCat === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const filteredNotes = useMemo(() => {
+    return notes
+      .filter((n) => {
+        // Filter by archive state
+        const matchesArchive = showArchived ? n.isArchived : !n.isArchived;
+        if (!matchesArchive) return false;
+
+        // Search text match
+        const matchesSearch =
+          n.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (n.content && n.content.toLowerCase().includes(searchQuery.toLowerCase()));
+        if (!matchesSearch) return false;
+
+        // Category match
+        const noteCat = n.category || "Unclassified";
+        const matchesCategory = selectedCategory === "All" || noteCat === selectedCategory;
+        if (!matchesCategory) return false;
+
+        // Tag filter match
+        if (selectedTag) {
+          const noteTags = n.tags ? n.tags.split(",").map(t => t.trim().toLowerCase()) : [];
+          if (!noteTags.includes(selectedTag.toLowerCase())) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        // Pinned notes always go first
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+
+        // Then apply chosen sorting parameter
+        if (sortBy === "title") {
+          return a.title.localeCompare(b.title);
+        } else if (sortBy === "created") {
+          const aTime = new Date(a.createdAt || 0).getTime();
+          const bTime = new Date(b.createdAt || 0).getTime();
+          return bTime - aTime;
+        } else {
+          // default "updated" sorting
+          const aTime = new Date(a.updatedAt || a.createdAt || 0).getTime();
+          const bTime = new Date(b.updatedAt || b.createdAt || 0).getTime();
+          return bTime - aTime;
+        }
+      });
+  }, [notes, showArchived, searchQuery, selectedCategory, selectedTag, sortBy]);
 
   const activeNote = notes.find((n) => n.id === selectedNoteId);
 
@@ -166,6 +227,10 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
     setTaskId("");
     setProjectId("");
     setRoadmapNodeId("");
+    setIsPinned(false);
+    setIsFavorite(false);
+    setIsArchived(false);
+    setTags("");
     setIsEditing(true);
   };
 
@@ -177,6 +242,10 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
     setTaskId(note.taskId || "");
     setProjectId(note.projectId || "");
     setRoadmapNodeId(note.roadmapNodeId || "");
+    setIsPinned(note.isPinned || false);
+    setIsFavorite(note.isFavorite || false);
+    setIsArchived(note.isArchived || false);
+    setTags(note.tags || "");
     setIsEditing(true);
   };
 
@@ -195,6 +264,10 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
       taskId: taskId || undefined,
       projectId: projectId || undefined,
       roadmapNodeId: roadmapNodeId || undefined,
+      isPinned,
+      isFavorite,
+      isArchived,
+      tags: tags || undefined,
       createdAt: activeNote?.createdAt,
     };
 
@@ -202,6 +275,34 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
     setSelectedNoteId(noteId);
     setIsEditing(false);
     setIsAddingNew(false);
+  };
+
+  const togglePinStatus = (note: Note) => {
+    saveNote({
+      ...note,
+      isPinned: !note.isPinned,
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const toggleFavoriteStatus = (note: Note) => {
+    saveNote({
+      ...note,
+      isFavorite: !note.isFavorite,
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const toggleArchiveStatus = (note: Note) => {
+    const updated = {
+      ...note,
+      isArchived: !note.isArchived,
+      updatedAt: new Date().toISOString()
+    };
+    saveNote(updated);
+    if (selectedNoteId === note.id) {
+      setSelectedNoteId(null);
+    }
   };
 
   return (
@@ -219,8 +320,40 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
 
       {/* Main Split Layout */}
       <div className="grid-cols-3" style={{ alignItems: "start" }}>
-        {/* Left column: search and list */}
+        {/* Left column: search, filters and list */}
         <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          
+          {/* Active vs Archive Toggles & Sort */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div className="btn-group" style={{ display: "flex", gap: "4px" }}>
+              <button
+                className={`btn btn-secondary ${!showArchived ? "active" : ""}`}
+                style={{ padding: "4px 8px", fontSize: "11px", backgroundColor: !showArchived ? "var(--primary-light)" : "transparent" }}
+                onClick={() => { setShowArchived(false); setSelectedNoteId(null); }}
+              >
+                Active
+              </button>
+              <button
+                className={`btn btn-secondary ${showArchived ? "active" : ""}`}
+                style={{ padding: "4px 8px", fontSize: "11px", backgroundColor: showArchived ? "var(--primary-light)" : "transparent" }}
+                onClick={() => { setShowArchived(true); setSelectedNoteId(null); }}
+              >
+                Archived
+              </button>
+            </div>
+            
+            <select
+              className="select"
+              style={{ padding: "4px 8px", fontSize: "11px", width: "120px" }}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+            >
+              <option value="updated">Recent Edit</option>
+              <option value="created">Created Date</option>
+              <option value="title">Alphabetical</option>
+            </select>
+          </div>
+
           {/* Search bar */}
           <input
             type="text"
@@ -250,8 +383,42 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
             ))}
           </div>
 
+          {/* Tags cloud filtering */}
+          {allTags.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "4px" }}>
+              <span style={{ fontSize: "10px", fontWeight: "700", textTransform: "uppercase", color: "var(--text-muted)" }}>Filter by Tag</span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                {allTags.map((tag) => (
+                  <button
+                    key={tag}
+                    onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
+                    style={{
+                      padding: "2px 8px",
+                      borderRadius: "12px",
+                      border: "1px solid var(--surface-border)",
+                      fontSize: "10px",
+                      cursor: "pointer",
+                      backgroundColor: selectedTag === tag ? "var(--primary)" : "var(--surface)",
+                      color: selectedTag === tag ? "var(--text-inverse)" : "var(--text-muted)"
+                    }}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+                {selectedTag && (
+                  <button
+                    onClick={() => setSelectedTag(null)}
+                    style={{ background: "transparent", border: "none", color: "var(--danger)", fontSize: "10px", fontWeight: "600", cursor: "pointer" }}
+                  >
+                    Clear Tag
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Notes List */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px", maxHeight: "500px", overflowY: "auto" }}>
+          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px", maxHeight: "400px", overflowY: "auto" }}>
             {filteredNotes.length === 0 ? (
               <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "13px" }}>
                 No notes found.
@@ -273,15 +440,36 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                 >
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px", width: "100%" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontWeight: "600", fontSize: "14px" }}>{note.title}</span>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        {note.isPinned && (
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="var(--primary)" stroke="var(--primary)" strokeWidth="2">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                          </svg>
+                        )}
+                        {note.isFavorite && (
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="var(--warning)" stroke="var(--warning)">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                          </svg>
+                        )}
+                        <span style={{ fontWeight: "600", fontSize: "14px" }}>{note.title}</span>
+                      </div>
                       <span className="tag" style={{ fontSize: "9px", padding: "1px 5px", textTransform: "lowercase" }}>
                         {note.category}
                       </span>
                     </div>
                     {note.content && (
-                      <span style={{ fontSize: "11px", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}>
                         {note.content.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')}
                       </span>
+                    )}
+                    {note.tags && (
+                      <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginTop: "2px" }}>
+                        {note.tags.split(",").map((t, idx) => (
+                          <span key={idx} style={{ fontSize: "8px", color: "var(--text-muted)" }}>
+                            #{t.trim()}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </button>
@@ -304,6 +492,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
+                
                 <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                   {!isAddingCategory ? (
                     <>
@@ -368,6 +557,34 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Flags toggler row (Pin, Favorite, Archive) */}
+              <div style={{ display: "flex", gap: "16px", padding: "4px 0" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={isPinned} onChange={(e) => setIsPinned(e.target.checked)} />
+                  📌 Pin Note
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={isFavorite} onChange={(e) => setIsFavorite(e.target.checked)} />
+                  ⭐ Favorite
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={isArchived} onChange={(e) => setIsArchived(e.target.checked)} />
+                  📦 Archive Note
+                </label>
+              </div>
+
+              {/* Tags Input */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <label style={{ fontSize: "11px", fontWeight: "600", color: "var(--text-muted)" }}>Tags (comma-separated)</label>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="e.g. work, project-xyz, ideas"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                />
               </div>
 
               {/* Formatting Toolbar */}
@@ -551,8 +768,8 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                 onMouseUp={updateEditorActiveStates}
                 onFocus={updateEditorActiveStates}
                 style={{
-                  minHeight: "250px",
-                  maxHeight: "450px",
+                  minHeight: "220px",
+                  maxHeight: "350px",
                   overflowY: "auto",
                   padding: "16px",
                   backgroundColor: "var(--bg)",
@@ -588,7 +805,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                 </div>
               </div>
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "8px" }}>
                 <button
                   className="btn btn-secondary"
                   onClick={() => {
@@ -614,9 +831,38 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <div>
-                    <h2 style={{ marginBottom: "6px" }}>{activeNote.title}</h2>
-                    <span className="tag">{activeNote.category}</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
+                      <h2 style={{ margin: 0 }}>{activeNote.title}</h2>
+                      
+                      {/* Pinned action */}
+                      <button
+                        onClick={() => togglePinStatus(activeNote)}
+                        style={{ background: "transparent", border: "none", cursor: "pointer", padding: "4px" }}
+                        title={activeNote.isPinned ? "Unpin Note" : "Pin Note"}
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill={activeNote.isPinned ? "var(--primary)" : "none"} stroke="var(--primary)" strokeWidth="2.5">
+                          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        </svg>
+                      </button>
+
+                      {/* Favorite action */}
+                      <button
+                        onClick={() => toggleFavoriteStatus(activeNote)}
+                        style={{ background: "transparent", border: "none", cursor: "pointer", padding: "4px" }}
+                        title={activeNote.isFavorite ? "Unfavorite" : "Mark as Favorite"}
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill={activeNote.isFavorite ? "var(--warning)" : "none"} stroke="var(--warning)" strokeWidth="2.5">
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <span className="tag">{activeNote.category}</span>
+                      {activeNote.isArchived && <span className="tag" style={{ backgroundColor: "var(--danger)", color: "var(--text-inverse)" }}>Archived</span>}
+                    </div>
                   </div>
+                  
                   <div style={{ display: "flex", gap: "10px" }}>
                     <button
                       className="btn btn-secondary"
@@ -627,6 +873,12 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                     </button>
                     <button className="btn btn-secondary" onClick={() => handleStartEdit(activeNote)}>
                       Edit
+                    </button>
+                    <button
+                      className={`btn ${activeNote.isArchived ? "btn-primary" : "btn-secondary"}`}
+                      onClick={() => toggleArchiveStatus(activeNote)}
+                    >
+                      {activeNote.isArchived ? "Restore" : "Archive"}
                     </button>
                     <button
                       className="btn btn-danger"
@@ -640,6 +892,35 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                     </button>
                   </div>
                 </div>
+
+                {/* Timestamps audit */}
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", gap: "16px" }}>
+                  <span>Created: {new Date(activeNote.createdAt || "").toLocaleString()}</span>
+                  {activeNote.updatedAt && (
+                    <span>Last Updated: {new Date(activeNote.updatedAt).toLocaleString()}</span>
+                  )}
+                </div>
+
+                {/* Note tags */}
+                {activeNote.tags && (
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    {activeNote.tags.split(",").map((t, idx) => (
+                      <span
+                        key={idx}
+                        style={{
+                          fontSize: "11px",
+                          backgroundColor: "var(--primary-light)",
+                          color: "var(--primary)",
+                          padding: "2px 8px",
+                          borderRadius: "12px",
+                          fontWeight: "500"
+                        }}
+                      >
+                        #{t.trim()}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* Content body */}
                 <div

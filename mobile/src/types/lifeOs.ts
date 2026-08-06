@@ -18,6 +18,7 @@ export interface Goal {
 export interface Roadmap {
   id: string;
   goalId?: string;
+  parentRoadmapNodeId?: string;
   title: string;
   description: string;
   isTemplate: boolean;
@@ -132,6 +133,10 @@ export interface Note {
   title: string;
   content: string;
   category: string;
+  isArchived: boolean;
+  isPinned: boolean;
+  isFavorite: boolean;
+  tags?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -145,6 +150,9 @@ export interface Journal {
   gratitude: string;
   mood: string;
   energyLevel: string;
+  title?: string;
+  isArchived: boolean;
+  tags?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -170,6 +178,60 @@ export interface HabitLog {
   updatedAt?: string;
 }
 
+export interface Timetable {
+  id: string;
+  name: string;
+  description?: string;
+  color: string;
+  icon?: string;
+  isArchived: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface TimetableActivity {
+  id: string;
+  timetableId: string;
+  dayOfWeek: number; // 1=Mon to 7=Sun
+  title: string;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  location?: string;
+  notes?: string;
+  color: string;
+  repeatSettings?: string;
+  reminderOffset?: number;
+  isFreeTime?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WeeklySchedule {
+  id: string;
+  dayOfWeek: number;
+  timetableId: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface TimetableOverride {
+  id: string;
+  overrideDate: string; // YYYY-MM-DD
+  timetableId?: string;
+  customActivities?: string; // JSON string of custom activities
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface TimetableAssignment {
+  id: string;
+  timetableId: string;
+  startDate: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface SyncRequest {
   lastSyncTime?: string;
   goals: Goal[];
@@ -183,6 +245,11 @@ export interface SyncRequest {
   journals: Journal[];
   habits: Habit[];
   habitLogs: HabitLog[];
+  timetables: Timetable[];
+  timetableActivities: TimetableActivity[];
+  weeklySchedules: WeeklySchedule[];
+  timetableOverrides: TimetableOverride[];
+  timetableAssignments: TimetableAssignment[];
 }
 
 export interface SyncResponse {
@@ -198,6 +265,11 @@ export interface SyncResponse {
   journals: Journal[];
   habits: Habit[];
   habitLogs: HabitLog[];
+  timetables: Timetable[];
+  timetableActivities: TimetableActivity[];
+  weeklySchedules: WeeklySchedule[];
+  timetableOverrides: TimetableOverride[];
+  timetableAssignments: TimetableAssignment[];
 }
 
 export interface DashboardData {

@@ -203,13 +203,20 @@ public class UserService {
 
                             newUser.setEmail(email);
 
-                            newUser.setFirstName(
-                                    (String) payload.get("given_name")
-                            );
+                            String firstName = (String) payload.get("given_name");
+                            if (firstName == null || firstName.trim().isEmpty()) {
+                                firstName = (String) payload.get("name");
+                            }
+                            if (firstName == null || firstName.trim().isEmpty()) {
+                                firstName = email.split("@")[0];
+                            }
+                            newUser.setFirstName(firstName);
 
-                            newUser.setLastName(
-                                    (String) payload.get("family_name")
-                            );
+                            String lastName = (String) payload.get("family_name");
+                            if (lastName == null || lastName.trim().isEmpty()) {
+                                lastName = "User";
+                            }
+                            newUser.setLastName(lastName);
 
                             newUser.setRole(Role.USER);
 
