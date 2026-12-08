@@ -4,93 +4,56 @@ import { useNavigate, Link } from "react-router-dom";
 import { register as registerUser, googleLogin } from "../api/authApi";
 import type { RegisterFormData } from "../types/auth";
 import { saveTokens } from "../utils/auth";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
+import { useSeo } from "../hooks/useSeo";
+import axios from "axios";
 
 function RegisterPage() {
+  useSeo({ title: "Create Account", description: "Create a free Crow account to track goals, roadmaps, and habits." });
   const navigate = useNavigate();
   const [errorVal, setErrorVal] = useState<string | null>(null);
   const [successVal, setSuccessVal] = useState<string | null>(null);
   const [isVerifyingGoogle, setIsVerifyingGoogle] = useState(false);
 
-  const decodeJwt = (token: string) => {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(
-        window.atob(base64)
-          .split('')
-          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-      return JSON.parse(jsonPayload);
-    } catch (e) {
-      console.error("JWT Decode error", e);
-      return null;
-    }
-  };
-
-  const handleGoogleSuccess = async (credentialResponse: any) => {
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
     setErrorVal(null);
     setSuccessVal(null);
+
+    if (!credentialResponse?.credential) {
+      setErrorVal("Google did not return a valid credential. Please try again.");
+      return;
+    }
+
     setIsVerifyingGoogle(true);
     try {
-      // 1. Try backend google endpoint first
       const response = await googleLogin(credentialResponse.credential);
-      saveTokens(response.accessToken, response.refreshToken);
-      setSuccessVal("Google login successful! Redirecting...");
-      setTimeout(() => {
-        navigate("/");
-      }, 1500);
-    } catch (error) {
-      console.warn("Backend /auth/google failed, using client-side OAuth fallback...", error);
-      // 2. Decode the JWT locally
-      const payload = decodeJwt(credentialResponse.credential);
-      if (!payload || !payload.email) {
-        setErrorVal("Failed to verify Google credential.");
-        setIsVerifyingGoogle(false);
+      if (!response?.accessToken || !response?.refreshToken) {
+        setErrorVal("Authentication response was incomplete. Please try again.");
         return;
       }
-      
-      const email = payload.email;
-      const firstName = payload.given_name || payload.name || "Google";
-      const lastName = payload.family_name || "User";
-      const bypassPassword = "SimulatedGoogleOAuthUserPassword123!";
-
-      try {
-        // 3. Try to log in directly first (for existing users)
-        const { login } = await import("../api/authApi");
-        const loginRes = await login({ email, password: bypassPassword });
-        saveTokens(loginRes.accessToken, loginRes.refreshToken);
-        setSuccessVal("Google login successful! Redirecting...");
-        setTimeout(() => {
-          navigate("/");
-        }, 1500);
-      } catch (loginErr) {
-        try {
-          // 4. If login fails, register first
-          await registerUser({
-            email,
-            password: bypassPassword,
-            firstName,
-            lastName
-          });
-          // 5. Try login again
-          const { login } = await import("../api/authApi");
-          const loginRes = await login({ email, password: bypassPassword });
-          saveTokens(loginRes.accessToken, loginRes.refreshToken);
-          setSuccessVal("Google registration successful! Redirecting...");
-          setTimeout(() => {
-            navigate("/");
-          }, 1500);
-        } catch (regErr) {
-          console.warn("Registration/Login fallback failed, using local offline mode fallback...", regErr);
-          saveTokens("local-offline-access-token", "local-offline-refresh-token");
-          setSuccessVal("Offline session initialized. Redirecting...");
-          setTimeout(() => {
-            navigate("/");
-          }, 1500);
+      saveTokens(response.accessToken, response.refreshToken);
+      setSuccessVal("Google authentication successful! Redirecting...");
+      setTimeout(() => {
+        navigate("/");
+      }, 1000);
+    } catch (error: unknown) {
+      let message = "Google authentication failed. Please try again.";
+      if (axios.isAxiosError(error)) {
+        if (error.response) {
+          if (error.response.status === 409) {
+            message = error.response.data?.message || "An account with this email already exists. Please sign in with your password.";
+          } else if (error.response.status === 401) {
+            message = error.response.data?.message || "Google credential verification failed.";
+          } else if (error.response.data?.message) {
+            message = error.response.data.message;
+          } else if (error.response.status >= 500) {
+            message = "Authentication service is temporarily unavailable. Please try again shortly.";
+          }
+        } else if (error.request) {
+          message = "Cannot reach the authentication server. Please check your connection and try again.";
         }
       }
+      setErrorVal(message);
     } finally {
       setIsVerifyingGoogle(false);
     }
@@ -102,18 +65,20 @@ function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormData>();
 
-  const [showColdStartNotice, setShowColdStartNotice] = useState(false);
+  const [coldStartElapsed, setColdStartElapsed] = useState(false);
+  const showColdStartNotice = coldStartElapsed && (isSubmitting || isVerifyingGoogle);
 
   useEffect(() => {
-    let timer: any;
-    if (isSubmitting || isVerifyingGoogle) {
-      timer = setTimeout(() => {
-        setShowColdStartNotice(true);
-      }, 3000);
-    } else {
-      setShowColdStartNotice(false);
+    if (!isSubmitting && !isVerifyingGoogle) {
+      return;
     }
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      setColdStartElapsed(true);
+    }, 3000);
+    return () => {
+      clearTimeout(timer);
+      setColdStartElapsed(false);
+    };
   }, [isSubmitting, isVerifyingGoogle]);
 
   const onSubmit = async (data: RegisterFormData) => {
@@ -125,8 +90,33 @@ function RegisterPage() {
       setTimeout(() => {
         navigate("/login");
       }, 2000);
-    } catch (error: any) {
-      const message = error?.response?.data?.message || "Registration failed. Email might already be registered.";
+    } catch (error: unknown) {
+      let message = "Registration failed. Please check your inputs and try again.";
+      if (axios.isAxiosError(error)) {
+        if (error.response) {
+          if (error.response.status === 409) {
+            message = "This email is already registered. Please sign in instead.";
+          } else if (error.response.status === 400) {
+            if (error.response.data?.errors) {
+              const errs = error.response.data.errors as Record<string, string>;
+              const firstKey = Object.keys(errs)[0];
+              message = `Validation failed: ${firstKey} ${errs[firstKey]}`;
+            } else {
+              message = error.response.data?.message || "Invalid registration details provided.";
+            }
+          } else if (error.response.data?.message) {
+            message = error.response.data.message;
+          } else if (error.response.status >= 500) {
+            message = "Server is currently starting up or unavailable. Please try again in a few seconds.";
+          }
+        } else if (error.request) {
+          message = "Network error. Cannot reach the server.";
+        } else if (error.message) {
+          message = error.message;
+        }
+      } else if (error instanceof Error) {
+        message = error.message;
+      }
       setErrorVal(message);
     }
   };
@@ -143,7 +133,7 @@ function RegisterPage() {
         </div>
 
         {errorVal && (
-          <div style={{
+          <div role="alert" style={{
             padding: "10px 14px",
             backgroundColor: "rgba(239, 68, 68, 0.08)",
             border: "1px solid rgba(239, 68, 68, 0.2)",

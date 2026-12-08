@@ -7,7 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -41,7 +41,7 @@ public class Goal extends BaseEntity {
     private int progressPercentage;
 
     @Column(name = "target_date")
-    private LocalDateTime targetDate;
+    private Instant targetDate;
 
     @Column(name = "life_area")
     private String lifeArea;

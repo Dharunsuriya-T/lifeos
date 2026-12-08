@@ -3,7 +3,7 @@ package com.lifeos.backend.sync.dto;
 import com.lifeos.backend.learning.LearningStatus;
 import com.lifeos.backend.learning.LearningType;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record LearningItemDto(
@@ -17,6 +17,6 @@ public record LearningItemDto(
     int progressPercentage,
     Integer totalLessonsPages,
     Integer completedLessonsPages,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

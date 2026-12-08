@@ -1,7 +1,7 @@
 package com.lifeos.backend.sync.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record JournalDto(
@@ -16,6 +16,6 @@ public record JournalDto(
     String title,
     boolean isArchived,
     String tags,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import type { Habit, HabitLog } from '../types/lifeOs';
 import { calculateHabitStreak } from '../utils/calculators';
 import { useTheme } from '../hooks/ThemeContext';
+import { generateUuid } from '../utils/uuid';
 
 interface Props {
   sync: any;
@@ -67,7 +68,7 @@ export default function HabitsScreen({ sync }: Props) {
     }
 
     const habitData: Habit = {
-      id: editingHabit?.id || 'habit_' + Math.random().toString(36).substr(2, 9),
+      id: editingHabit?.id || generateUuid(),
       title: title.trim(),
       description: description.trim(),
       frequency,
@@ -97,7 +98,7 @@ export default function HabitsScreen({ sync }: Props) {
     );
 
     const logData: HabitLog = {
-      id: existingLog?.id || 'log_' + Math.random().toString(36).substr(2, 9),
+      id: existingLog?.id || generateUuid(),
       habitId,
       completedDate: dateStr,
       isCompleted: existingLog ? !existingLog.isCompleted : true,

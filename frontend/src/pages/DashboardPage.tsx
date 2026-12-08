@@ -1,10 +1,14 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useLocation, NavLink, Link } from "react-router-dom";
 import { clearSessionAndUserData, getRefreshToken } from "../utils/auth";
 import { logout } from "../api/authApi";
 import { useLifeOsSync } from "../hooks/useLifeOsSync";
 import { useGoogleLogin } from "@react-oauth/google";
 import { useFeedback } from "../hooks/useFeedback";
+import { useSeo } from "../hooks/useSeo";
+import { ErrorBoundary } from "../components/ErrorBoundary";
+import { CommandPalette } from "../components/CommandPalette";
+import { QuickCreateModal } from "../components/QuickCreateModal";
 
 
 import { DashboardTab } from "../components/DashboardTab";
@@ -98,9 +102,80 @@ const ICONS: Record<Tab, React.ReactNode> = {
 
 function DashboardPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { showToast } = useFeedback();
-  const [activeTab, setActiveTab] = useState<Tab>("dashboard");
+
+  const activeTab: Tab = useMemo(() => {
+    const path = location.pathname.toLowerCase().replace(/\/$/, "");
+    if (path === "/goals") return "goals";
+    if (path === "/roadmaps") return "roadmaps";
+    if (path === "/todos" || path === "/tasks") return "tasks";
+    if (path === "/notes") return "notes";
+    if (path === "/journal") return "journal";
+    if (path === "/habits") return "habits";
+    if (path === "/learning") return "learning";
+    if (path === "/analytics") return "analytics";
+    if (path === "/timetable") return "timetable";
+    return "dashboard";
+  }, [location.pathname]);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const handleTabNavigation = (tab: Tab) => {
+    const routeMap: Record<Tab, string> = {
+      dashboard: "/dashboard",
+      goals: "/goals",
+      roadmaps: "/roadmaps",
+      tasks: "/todos",
+      notes: "/notes",
+      journal: "/journal",
+      habits: "/habits",
+      learning: "/learning",
+      analytics: "/analytics",
+      timetable: "/timetable",
+    };
+    navigate(routeMap[tab]);
+    setSidebarOpen(false);
+  };
+
+  const seoDetails: Record<Tab, { title: string; description: string }> = {
+    dashboard: { title: "Dashboard", description: "Crow personal growth dashboard and daily priorities." },
+    goals: { title: "Goals Workspace", description: "Define targets, high-level objectives, and transformational life areas." },
+    roadmaps: { title: "Visual Roadmaps", description: "Structured visual roadmaps based on roadmap.sh reference standards." },
+    tasks: { title: "Tasks & Todos", description: "Execute daily priorities with clear status controls." },
+    notes: { title: "Notes Notebook", description: "Categorized notes, reflections, and resource attachments." },
+    journal: { title: "Daily Journal", description: "Reflect daily on wins, challenges, lessons, mood, and energy." },
+    habits: { title: "Habit Tracker", description: "Build consistency with category-filtered habit tracking tied to calendar dates." },
+    learning: { title: "Horizon Goals", description: "Weekly, monthly, and yearly horizon targets for continuous growth." },
+    analytics: { title: "Analytics Engine", description: "Track your composite growth score and habit compliance metrics." },
+    timetable: { title: "Routine Timetable", description: "Design daily routine timetables and structured lifestyle schedules." },
+  };
+
+  useSeo(seoDetails[activeTab]);
+
+  const mainBodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (mainBodyRef.current) {
+      mainBodyRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
+
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpen = () => setCommandPaletteOpen(true);
+    window.addEventListener("open-command-palette", handleOpen);
+    return () => window.removeEventListener("open-command-palette", handleOpen);
+  }, []);
+
+  useEffect(() => {
+    const handleQuickCreate = () => setQuickCreateOpen(true);
+    window.addEventListener("open-quick-create", handleQuickCreate);
+    return () => window.removeEventListener("open-quick-create", handleQuickCreate);
+  }, []);
+
   const [userName, setUserName] = useState("User");
   const [userEmail, setUserEmail] = useState("");
   const [themePreference, setThemePreference] = useState<"light" | "dark" | "system">(
@@ -122,6 +197,19 @@ function DashboardPage() {
   });
 
   const [tourStep, setTourStep] = useState<number | null>(null);
+
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (tourStep !== null) {
+        setTourStep(null);
+      } else if (sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [tourStep, sidebarOpen]);
 
   const TOUR_STEPS = [
     {
@@ -154,9 +242,10 @@ function DashboardPage() {
     }
   ];
 
-  // Auto-switch tabs during help tour
-  useEffect(() => {
-    if (tourStep === null) return;
+  // Auto-switch tabs during help tour via direct navigation helper
+  const goToTourStep = (nextStep: number | null) => {
+    setTourStep(nextStep);
+    if (nextStep === null) return;
     const stepToTab: Record<number, Tab> = {
       0: "dashboard",
       1: "dashboard",
@@ -166,11 +255,11 @@ function DashboardPage() {
       5: "journal",
       6: "analytics",
     };
-    const targetTab = stepToTab[tourStep];
+    const targetTab = stepToTab[nextStep];
     if (targetTab) {
-      setActiveTab(targetTab);
+      handleTabNavigation(targetTab);
     }
-  }, [tourStep]);
+  };
 
   const handleExportLocalData = () => {
     const data = {
@@ -210,7 +299,7 @@ function DashboardPage() {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         
-        const mergeLists = (localList: any[], remoteList: any[]) => {
+        const mergeLists = <T extends { id: string; updatedAt?: string; createdAt?: string }>(localList: T[], remoteList: T[]): T[] => {
           const mergedMap = new Map(localList.map((item) => [item.id, item]));
           remoteList.forEach((remoteItem) => {
             const localItem = mergedMap.get(remoteItem.id);
@@ -257,7 +346,7 @@ function DashboardPage() {
         setTimeout(() => {
           window.location.reload();
         }, 1500);
-      } catch (err) {
+      } catch {
         showToast("Failed to parse the backup file. Ensure it is a valid LifeOS JSON export.", "error");
       }
     };
@@ -297,12 +386,9 @@ function DashboardPage() {
   // Theme effect
   useEffect(() => {
     const applyTheme = () => {
-      let resolvedTheme: "light" | "dark" = "dark";
-      if (themePreference === "system") {
-        resolvedTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      } else {
-        resolvedTheme = themePreference;
-      }
+      const resolvedTheme: "light" | "dark" = themePreference === "system"
+        ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : themePreference;
 
       if (resolvedTheme === "dark") {
         document.body.classList.add("dark-theme");
@@ -347,11 +433,24 @@ function DashboardPage() {
     return userName.slice(0, 2).toUpperCase();
   };
 
-  const getSyncLabel = () => {
-    if (sync.googleDriveSyncing) return "Syncing with Google Drive...";
-    if (sync.googleDriveSyncError) return `Sync Error: ${sync.googleDriveSyncError}`;
-    if (sync.googleDriveConnected) return "Connected and synced with Google Drive";
-    return "Not connected to Google Drive";
+  const getServerSyncBadgeLabel = () => {
+    if (sync.syncStatus === "syncing") return "Syncing...";
+    if (sync.syncStatus === "error") return "Offline";
+    if (sync.syncStatus === "synced") return "Synced";
+    return "Sync";
+  };
+
+  const getServerSyncTitle = () => {
+    const serverText =
+      sync.syncStatus === "synced"
+        ? "Server sync up to date"
+        : sync.syncStatus === "syncing"
+        ? "Syncing with server..."
+        : sync.syncStatus === "error"
+        ? "Server sync error (click to retry)"
+        : "Click to sync with server";
+    const driveText = sync.googleDriveConnected ? "Google Drive connected" : "Google Drive not connected";
+    return `${serverText} • ${driveText}`;
   };
 
   const renderActiveTab = () => {
@@ -378,7 +477,7 @@ function DashboardPage() {
             saveTask={sync.saveTask}
             saveJournal={sync.saveJournal}
             saveHorizonGoal={sync.saveHorizonGoal}
-            onNavigate={(tab) => setActiveTab(tab as Tab)}
+            onNavigate={(tab) => handleTabNavigation(tab as Tab)}
           />
         );
       case "goals":
@@ -520,25 +619,45 @@ function DashboardPage() {
             <span className="brand-name" style={{ lineHeight: "1.1", fontSize: "16px", fontWeight: "700" }}>Crow</span>
             <span style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: "500" }}>Chaos to Clarity</span>
           </div>
+          <button
+            type="button"
+            className="mobile-drawer-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            ✕
+          </button>
         </div>
 
         <nav className="nav-menu">
-          {navMenuItems.map((item) => (
-            <button
-              key={item.id}
-              className={`nav-item ${activeTab === item.id ? "active" : ""}`}
-              onClick={() => {
-                setActiveTab(item.id);
-                setSidebarOpen(false);
-              }}
-              style={{ display: "flex", alignItems: "center", gap: "12px" }}
-            >
-              <span className="nav-icon-container" style={{ display: "flex", alignItems: "center" }}>
-                {ICONS[item.id]}
-              </span>
-              <span>{item.label}</span>
-            </button>
-          ))}
+          {navMenuItems.map((item) => {
+            const routeMap: Record<Tab, string> = {
+              dashboard: "/dashboard",
+              goals: "/goals",
+              roadmaps: "/roadmaps",
+              tasks: "/todos",
+              notes: "/notes",
+              journal: "/journal",
+              habits: "/habits",
+              learning: "/learning",
+              analytics: "/analytics",
+              timetable: "/timetable",
+            };
+            return (
+              <NavLink
+                key={item.id}
+                to={routeMap[item.id]}
+                className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                onClick={() => setSidebarOpen(false)}
+                style={{ display: "flex", alignItems: "center", gap: "12px", textDecoration: "none" }}
+              >
+                <span className="nav-icon-container" style={{ display: "flex", alignItems: "center" }}>
+                  {ICONS[item.id]}
+                </span>
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         {/* Sidebar Footer profile panel */}
@@ -589,7 +708,9 @@ function DashboardPage() {
               {["slate", "indigo", "emerald", "amber", "ruby", "violet"].map((color) => (
                 <button
                   key={color}
+                  type="button"
                   onClick={() => setAccentColor(color)}
+                  aria-label={`Set ${color} accent color`}
                   style={{
                     width: "18px",
                     height: "18px",
@@ -703,7 +824,12 @@ function DashboardPage() {
       {/* Main viewport */}
       <main className="main-content">
         <header className="main-header">
-          <button className="mobile-toggle-btn" onClick={() => setSidebarOpen(true)}>
+          <button
+            type="button"
+            className="mobile-toggle-btn"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open navigation menu"
+          >
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="3" y1="12" x2="21" y2="12" />
               <line x1="3" y1="6" x2="21" y2="6" />
@@ -712,7 +838,9 @@ function DashboardPage() {
           </button>
           
           <div className="header-breadcrumbs">
-            <span className="breadcrumb-parent">Crow</span>
+            <Link to="/dashboard" className="breadcrumb-parent" style={{ textDecoration: "none", color: "var(--text-muted)" }}>
+              Crow
+            </Link>
             <span className="breadcrumb-separator">/</span>
             <span className="breadcrumb-current">
               {navMenuItems.find((item) => item.id === activeTab)?.label}
@@ -720,20 +848,85 @@ function DashboardPage() {
           </div>
 
           <div className="header-actions">
-            {/* Sync Badge */}
-            <div
-              className={`sync-status-compact ${sync.googleDriveConnected ? "connected" : ""}`}
-              onClick={() => sync.triggerSync()}
-              title={getSyncLabel()}
+            {/* Quick Create Button */}
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setQuickCreateOpen(true)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "6px 12px",
+                fontSize: "12px",
+                fontWeight: "600",
+              }}
+              title="Quick Create Task, Habit, Note or Goal (Ctrl+N)"
             >
-              <span className={`sync-dot ${sync.googleDriveSyncing ? "syncing" : ""}`}></span>
-              <span style={{ fontSize: "11px", fontWeight: "600" }}>
-                {sync.googleDriveSyncing ? "Syncing..." : "Synced"}
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Create</span>
+              <kbd className="header-kbd" style={{ backgroundColor: "rgba(255,255,255,0.2)", color: "#fff" }}>Ctrl+N</kbd>
+            </button>
+
+            {/* Command Palette Trigger */}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setCommandPaletteOpen(true)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "6px 10px",
+                fontSize: "12px",
+                fontWeight: "500",
+              }}
+              aria-label="Search or open Command Palette"
+              title="Search / Command Palette (Ctrl+K)"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <span className="header-search-label">Search</span>
+              <kbd className="header-kbd" style={{ backgroundColor: "var(--surface-border)", color: "var(--text-muted)" }}>Ctrl+K</kbd>
+            </button>
+
+            {/* Sync Badge */}
+            <button
+              type="button"
+              className={`sync-status-compact ${sync.syncStatus === "synced" ? "connected" : ""}`}
+              onClick={() => sync.triggerSync()}
+              title={getServerSyncTitle()}
+              aria-label={getServerSyncTitle()}
+            >
+              <span
+                className={`sync-dot ${sync.syncStatus === "syncing" ? "syncing" : ""}`}
+                style={{
+                  backgroundColor:
+                    sync.syncStatus === "error"
+                      ? "var(--danger)"
+                      : sync.syncStatus === "synced"
+                      ? "var(--success)"
+                      : undefined,
+                }}
+              ></span>
+              <span className="sync-label-text" style={{ fontSize: "11px", fontWeight: "600" }}>
+                {getServerSyncBadgeLabel()}
               </span>
-            </div>
+            </button>
 
             {/* Theme Toggle */}
-            <button className="theme-icon-btn" onClick={toggleTheme} title="Toggle Theme">
+            <button
+              type="button"
+              className="theme-icon-btn"
+              onClick={toggleTheme}
+              title="Toggle Theme"
+              aria-label={`Toggle theme (current: ${themePreference})`}
+            >
               {themePreference === "system" ? (
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
@@ -760,20 +953,24 @@ function DashboardPage() {
             </button>
 
             {/* Logout Button */}
-            <button className="btn btn-secondary btn-lux-logout" onClick={logoutHandler}>
+            <button type="button" className="btn btn-secondary btn-lux-logout header-logout-btn" onClick={logoutHandler}>
               Logout
             </button>
           </div>
         </header>
 
-        <div className="main-content-body">
-          {renderActiveTab()}
+        <div className="main-content-body" ref={mainBodyRef}>
+          <ErrorBoundary key={activeTab} fallbackTitle={`Error rendering ${navMenuItems.find(i => i.id === activeTab)?.label || activeTab}`}>
+            {renderActiveTab()}
+          </ErrorBoundary>
         </div>
       </main>
 
       {/* Help Tour Floating Button */}
       <button
-        onClick={() => setTourStep(0)}
+        type="button"
+        onClick={() => goToTourStep(0)}
+        aria-label="Open Interactive Help Guide"
         style={{
           position: "fixed",
           bottom: "24px",
@@ -800,11 +997,28 @@ function DashboardPage() {
 
       {/* Help Tour Overlay */}
       {tourStep !== null && (
-        <div className="modal-overlay" style={{ zIndex: 1001, backdropFilter: "none", backgroundColor: "rgba(9, 13, 22, 0.3)" }}>
-          <div className="modal-content" style={{ width: "420px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div className="modal-header">
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 1001, backdropFilter: "none", backgroundColor: "rgba(9, 13, 22, 0.3)" }}
+          onClick={() => setTourStep(null)}
+        >
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={TOUR_STEPS[tourStep].title}
+            style={{ width: "420px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header" style={{ marginBottom: 0 }}>
               <h2 style={{ fontSize: "18px", fontWeight: "700" }}>{TOUR_STEPS[tourStep].title}</h2>
-              <button className="btn" style={{ padding: "4px 8px", background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "18px" }} onClick={() => setTourStep(null)}>
+              <button
+                type="button"
+                className="btn"
+                aria-label="Close"
+                style={{ padding: "4px 8px", background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "18px" }}
+                onClick={() => setTourStep(null)}
+              >
                 ✕
               </button>
             </div>
@@ -814,18 +1028,36 @@ function DashboardPage() {
               </p>
             </div>
             <div className="modal-footer" style={{ display: "flex", justifyContent: "space-between", marginTop: "8px" }}>
-              <button className="btn btn-secondary" onClick={() => setTourStep(prev => prev !== null && prev > 0 ? prev - 1 : null)} disabled={tourStep === 0}>
+              <button type="button" className="btn btn-secondary" onClick={() => goToTourStep(tourStep > 0 ? tourStep - 1 : null)} disabled={tourStep === 0}>
                 Back
               </button>
-              <button className="btn btn-primary" onClick={() => setTourStep(prev => prev !== null && prev < TOUR_STEPS.length - 1 ? prev + 1 : null)}>
+              <button type="button" className="btn btn-primary" onClick={() => goToTourStep(tourStep < TOUR_STEPS.length - 1 ? tourStep + 1 : null)}>
                 {tourStep === TOUR_STEPS.length - 1 ? "Finish Tour" : "Next"}
               </button>
             </div>
           </div>
         </div>
       )}
+      {/* Command Palette Modal */}
+      <CommandPalette
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        tasks={sync.tasks}
+        habits={sync.habits}
+        notes={sync.notes}
+        goals={sync.goals}
+      />
+      {/* Quick Create Modal */}
+      <QuickCreateModal
+        isOpen={quickCreateOpen}
+        onClose={() => setQuickCreateOpen(false)}
+        saveTask={sync.saveTask}
+        saveHabit={sync.saveHabit}
+        saveNote={sync.saveNote}
+        saveGoal={sync.saveGoal}
+        showToast={showToast}
+      />
     </div>
-
   );
 }
 

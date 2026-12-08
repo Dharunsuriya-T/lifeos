@@ -1,7 +1,7 @@
 package com.lifeos.backend.sync.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record TimetableOverrideDto(
@@ -9,6 +9,6 @@ public record TimetableOverrideDto(
     LocalDate overrideDate,
     UUID timetableId,
     String customActivities,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

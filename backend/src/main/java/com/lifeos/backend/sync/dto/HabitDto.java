@@ -2,7 +2,7 @@ package com.lifeos.backend.sync.dto;
 
 import com.lifeos.backend.habit.HabitFrequency;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record HabitDto(
@@ -11,6 +11,7 @@ public record HabitDto(
     String description,
     HabitFrequency frequency,
     int streak,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    String category,
+    Instant createdAt,
+    Instant updatedAt
 ) {}

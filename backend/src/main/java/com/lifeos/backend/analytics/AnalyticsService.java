@@ -1,6 +1,7 @@
 package com.lifeos.backend.analytics;
 
 import com.lifeos.backend.analytics.dto.AnalyticsResponse;
+import com.lifeos.backend.common.TimezoneResolver;
 import com.lifeos.backend.goal.Goal;
 import com.lifeos.backend.goal.GoalRepository;
 import com.lifeos.backend.habit.Habit;
@@ -21,8 +22,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -45,8 +48,13 @@ public class AnalyticsService {
     }
 
     public AnalyticsResponse getAnalyticsData() {
+        return getAnalyticsData(null);
+    }
+
+    public AnalyticsResponse getAnalyticsData(String timeZone) {
         User user = getCurrentUser();
-        LocalDate today = LocalDate.now();
+        ZoneId zoneId = TimezoneResolver.resolveZoneId(timeZone);
+        LocalDate today = LocalDate.now(zoneId);
 
         // 1. Calculate Habit Score (last 7 days compliance)
         List<Habit> habits = habitRepository.findByUser(user);
@@ -153,7 +161,7 @@ public class AnalyticsService {
 
             // Rate of task completion in last 14 days
             long completedInLast14Days = goalTasks.stream()
-                    .filter(t -> t.getStatus() == TaskStatus.DONE && t.getUpdatedAt() != null && t.getUpdatedAt().isAfter(LocalDateTime.now().minusDays(14)))
+                    .filter(t -> t.getStatus() == TaskStatus.DONE && t.getUpdatedAt() != null && t.getUpdatedAt().isAfter(Instant.now().minus(14, ChronoUnit.DAYS)))
                     .count();
 
             double tasksPerDay = completedInLast14Days / 14.0;
@@ -171,7 +179,7 @@ public class AnalyticsService {
             String label = "Wk -" + i;
             if (i == 0) label = "This Wk";
             LocalDate dateAtWk = today.minusDays(i * 7L);
-            int weeklyScore = calculateGrowthScoreForDate(habits, tasks, journals, learningItems, dateAtWk);
+            int weeklyScore = calculateGrowthScoreForDate(habits, tasks, journals, learningItems, dateAtWk, zoneId);
             trends.add(new AnalyticsResponse.TrendDto(label, weeklyScore));
         }
 
@@ -219,11 +227,12 @@ public class AnalyticsService {
             List<Task> tasks,
             List<Journal> journals,
             List<LearningItem> learningItems,
-            LocalDate date
+            LocalDate date,
+            ZoneId zoneId
     ) {
         // 1. Habit Score
         List<Habit> activeHabits = habits.stream()
-                .filter(h -> h.getCreatedAt() == null || !h.getCreatedAt().toLocalDate().isAfter(date))
+                .filter(h -> h.getCreatedAt() == null || !h.getCreatedAt().atZone(zoneId).toLocalDate().isAfter(date))
                 .collect(Collectors.toList());
         double habitScore = 0.0;
         boolean habitActive = !activeHabits.isEmpty();
@@ -240,20 +249,20 @@ public class AnalyticsService {
 
         // 2. Task Score
         List<Task> activeTasks = tasks.stream()
-                .filter(t -> t.getCreatedAt() == null || !t.getCreatedAt().toLocalDate().isAfter(date))
+                .filter(t -> t.getCreatedAt() == null || !t.getCreatedAt().atZone(zoneId).toLocalDate().isAfter(date))
                 .collect(Collectors.toList());
         double taskScore = 0.0;
         boolean taskActive = !activeTasks.isEmpty();
         if (taskActive) {
             long completed = activeTasks.stream()
-                    .filter(t -> t.getStatus() == TaskStatus.DONE && (t.getUpdatedAt() == null || !t.getUpdatedAt().toLocalDate().isAfter(date)))
+                    .filter(t -> t.getStatus() == TaskStatus.DONE && (t.getUpdatedAt() == null || !t.getUpdatedAt().atZone(zoneId).toLocalDate().isAfter(date)))
                     .count();
             taskScore = ((double) completed / activeTasks.size()) * 100;
         }
 
         // 3. Journal Score
         List<Journal> activeJournals = journals.stream()
-                .filter(j -> j.getCreatedAt() == null || !j.getCreatedAt().toLocalDate().isAfter(date))
+                .filter(j -> j.getCreatedAt() == null || !j.getCreatedAt().atZone(zoneId).toLocalDate().isAfter(date))
                 .collect(Collectors.toList());
         double journalScore = 0.0;
         boolean journalActive = !activeJournals.isEmpty();
@@ -269,14 +278,14 @@ public class AnalyticsService {
 
         // 4. Learning Score
         List<LearningItem> activeLearning = learningItems.stream()
-                .filter(item -> item.getCreatedAt() == null || !item.getCreatedAt().toLocalDate().isAfter(date))
+                .filter(item -> item.getCreatedAt() == null || !item.getCreatedAt().atZone(zoneId).toLocalDate().isAfter(date))
                 .collect(Collectors.toList());
         double learningScore = 0.0;
         boolean learningActive = !activeLearning.isEmpty();
         if (learningActive) {
             learningScore = activeLearning.stream()
                     .mapToInt(item -> {
-                        if (item.getUpdatedAt() != null && item.getUpdatedAt().toLocalDate().isAfter(date)) {
+                        if (item.getUpdatedAt() != null && item.getUpdatedAt().atZone(zoneId).toLocalDate().isAfter(date)) {
                             return 0;
                         }
                         return item.getProgressPercentage();

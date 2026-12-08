@@ -1,0 +1,15 @@
+# https://www.robotstxt.org/robotstxt.html
+User-agent: *
+Allow: /
+Allow: /dashboard
+Allow: /habits
+Allow: /todos
+Allow: /roadmaps
+Allow: /timetable
+Allow: /notes
+Allow: /journal
+Allow: /analytics
+Allow: /login
+Allow: /register
+
+Sitemap: https://crow-s.vercel.app/sitemap.xml

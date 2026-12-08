@@ -257,12 +257,12 @@ export function DashboardTab({
           <h1>Welcome Back</h1>
           <p>Here is your growth overview for today.</p>
         </div>
-        <div className="action-row" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div className={getSyncBadgeClass()}>
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "currentColor" }}></span>
+        <div className="action-row" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <div className={getSyncBadgeClass()} style={{ whiteSpace: "nowrap" }}>
+            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "currentColor", flexShrink: 0 }}></span>
             {getSyncLabel()}
           </div>
-          <button className="btn btn-secondary" onClick={triggerSync}>
+          <button type="button" className="btn btn-secondary" onClick={triggerSync}>
             Sync Now
           </button>
         </div>

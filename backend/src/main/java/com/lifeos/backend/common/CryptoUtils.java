@@ -1,46 +1,43 @@
 package com.lifeos.backend.common;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.SecretKeySpec;
-import java.security.Key;
-import java.util.Base64;
+/**
+ * Backward-compatible facade delegating to the configured JournalEncryptionService.
+ * Do not call outside a configured encryption lifecycle.
+ */
+public final class CryptoUtils {
 
-public class CryptoUtils {
-    private static final String ALGORITHM = "AES/ECB/PKCS5Padding";
-    private static byte[] keyBytes = "LifeOSSecretKey12".getBytes(); // 16 bytes default key
+    private static volatile JournalEncryptionService delegate;
+
+    private CryptoUtils() {}
+
+    public static void setService(JournalEncryptionService service) {
+        delegate = service;
+    }
+
+    public static void clearService() {
+        delegate = null;
+    }
 
     public static void setSecretKey(String key) {
-        if (key != null && (key.length() == 16 || key.length() == 24 || key.length() == 32)) {
-            keyBytes = key.getBytes();
-        }
+        JournalEncryptionService service = new JournalEncryptionService(key, "k1", "", "", true);
+        delegate = service;
+        CryptoConverter.registerService(service);
     }
 
     public static String encrypt(String value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            Key key = new SecretKeySpec(keyBytes, "AES");
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.ENCRYPT_MODE, key);
-            return Base64.getEncoder().encodeToString(cipher.doFinal(value.getBytes()));
-        } catch (Exception e) {
-            throw new RuntimeException("Encryption failed", e);
-        }
+        return requireService().encrypt(value);
     }
 
     public static String decrypt(String encryptedValue) {
-        if (encryptedValue == null) {
-            return null;
+        return requireService().decrypt(encryptedValue);
+    }
+
+    private static JournalEncryptionService requireService() {
+        JournalEncryptionService service = delegate;
+        if (service == null) {
+            throw new IllegalStateException(
+                    "CRITICAL SECURITY ERROR: JournalEncryptionService is not initialized.");
         }
-        try {
-            Key key = new SecretKeySpec(keyBytes, "AES");
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, key);
-            return new String(cipher.doFinal(Base64.getDecoder().decode(encryptedValue)));
-        } catch (Exception e) {
-            // Fallback for pre-existing plain text entries in the database to prevent crashes.
-            return encryptedValue;
-        }
+        return service;
     }
 }

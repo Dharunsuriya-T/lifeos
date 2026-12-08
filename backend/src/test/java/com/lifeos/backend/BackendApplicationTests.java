@@ -1,12 +1,9 @@
 package com.lifeos.backend;
 
+import com.lifeos.backend.support.AbstractPostgresIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
-@ActiveProfiles("local")
-class BackendApplicationTests {
+class BackendApplicationTests extends AbstractPostgresIntegrationTest {
 
 	@Test
 	void contextLoads() {

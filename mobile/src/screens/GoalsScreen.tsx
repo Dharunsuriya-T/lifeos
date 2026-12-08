@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { Goal } from '../types/lifeOs';
 import { calculateGoalProgress } from '../utils/calculators';
 import { useTheme } from '../hooks/ThemeContext';
+import { generateUuid } from '../utils/uuid';
 
 interface Props {
   sync: any;
@@ -97,7 +98,7 @@ export default function GoalsScreen({ sync, onNavigate }: Props) {
     if (!title.trim()) return;
 
     const goalData: Goal = {
-      id: editingGoal?.id || 'goal_' + Math.random().toString(36).substr(2, 9),
+      id: editingGoal?.id || generateUuid(),
       title,
       description: `[Structure: ${structureType}] ${description}`,
       lifeArea,
@@ -135,7 +136,7 @@ export default function GoalsScreen({ sync, onNavigate }: Props) {
         newDate.setDate(newDate.getDate() + shiftDays);
         updatedTasks.push({
           ...milestone,
-          dueDate: newDate.toISOString().replace(".000Z", "").split(".")[0],
+          dueDate: newDate.toISOString(),
           updatedAt: new Date().toISOString(),
         });
       } else if (milestoneDate < today) {
@@ -147,7 +148,7 @@ export default function GoalsScreen({ sync, onNavigate }: Props) {
           newDate.setDate(newDate.getDate() + shiftDays);
           updatedTasks.push({
             ...milestone,
-            dueDate: newDate.toISOString().replace(".000Z", "").split(".")[0],
+            dueDate: newDate.toISOString(),
             updatedAt: new Date().toISOString(),
           });
         }
@@ -174,7 +175,7 @@ export default function GoalsScreen({ sync, onNavigate }: Props) {
     if (!text || !text.trim()) return;
 
     sync.saveTask({
-      id: 'task_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       goalId,
       title: text.trim(),
       description: "",
@@ -195,7 +196,7 @@ export default function GoalsScreen({ sync, onNavigate }: Props) {
     if (!subgoalTitle.trim() || !subgoalGoalId) return;
     
     sync.saveTask({
-      id: 'task_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       goalId: subgoalGoalId,
       parentTaskId: subgoalParentId,
       title: subgoalTitle.trim(),

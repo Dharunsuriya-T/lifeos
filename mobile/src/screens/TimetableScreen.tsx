@@ -14,6 +14,7 @@ import {
 import type { Timetable, TimetableActivity, TimetableAssignment } from '../types/lifeOs';
 import { useTheme } from '../hooks/ThemeContext';
 import { getActiveScheduleProfile, getLocalDateStr } from '../utils/calculators';
+import { generateUuid } from '../utils/uuid';
 
 interface Props {
   sync: any;
@@ -362,7 +363,7 @@ export default function TimetableScreen({ sync, navigation }: Props) {
       return;
     }
 
-    const activityId = 'act_' + Math.random().toString(36).substring(2, 9);
+    const activityId = generateUuid();
     const newAct: TimetableActivity = {
       id: activityId,
       timetableId: selectedTimetableId,
@@ -409,7 +410,7 @@ export default function TimetableScreen({ sync, navigation }: Props) {
 
   const handleSaveCollection = () => {
     if (!collectionName.trim()) return;
-    const targetId = 'timetable_' + Math.random().toString(36).substring(2, 9);
+    const targetId = generateUuid();
     const collectionData: Timetable = {
       id: targetId,
       name: collectionName.trim(),
@@ -427,7 +428,7 @@ export default function TimetableScreen({ sync, navigation }: Props) {
   };
 
   const handleImportTemplate = (tpl: typeof TIMETABLE_TEMPLATES[0]) => {
-    const newId = 'timetable_' + Math.random().toString(36).substring(2, 9);
+    const newId = generateUuid();
     const newCollection: Timetable = {
       id: newId,
       name: tpl.name,
@@ -438,7 +439,7 @@ export default function TimetableScreen({ sync, navigation }: Props) {
 
     const newActivities: TimetableActivity[] = tpl.activities.map((act) => ({
       ...act,
-      id: 'act_' + Math.random().toString(36).substring(2, 9),
+      id: generateUuid(),
       timetableId: newId,
     }));
 
@@ -481,7 +482,7 @@ export default function TimetableScreen({ sync, navigation }: Props) {
     }
 
     const newAssignment: TimetableAssignment = {
-      id: 'ass_' + Math.random().toString(36).substring(2, 9),
+      id: generateUuid(),
       timetableId: selectedTimetableId,
       startDate,
       endDate,
@@ -591,7 +592,7 @@ export default function TimetableScreen({ sync, navigation }: Props) {
                       style={[styles.quickSwitchBadge, { backgroundColor: isActive ? colors.primary : colors.bg, borderColor: t.color }]}
                       onPress={() => {
                         const newAssignment: TimetableAssignment = {
-                          id: 'ass_' + Math.random().toString(36).substring(2, 9),
+                          id: generateUuid(),
                           timetableId: t.id,
                           startDate: todayDateStr,
                           endDate: undefined
@@ -715,9 +716,9 @@ export default function TimetableScreen({ sync, navigation }: Props) {
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.designerSubBtn, { backgroundColor: colors.bg }]} onPress={() => {
                       // Duplicate
-                      const newId = 'timetable_' + Math.random().toString(36).substring(2, 9);
+                      const newId = generateUuid();
                       const copy = { id: newId, name: `${activeCollection.name} (Copy)`, description: activeCollection.description, color: activeCollection.color, isArchived: false };
-                      const acts = timetableActivities.filter((a: any) => a.timetableId === activeCollection.id).map((a: any) => ({ ...a, id: 'act_' + Math.random().toString(36).substring(2, 9), timetableId: newId }));
+                      const acts = timetableActivities.filter((a: any) => a.timetableId === activeCollection.id).map((a: any) => ({ ...a, id: generateUuid(), timetableId: newId }));
                       saveTimetable(copy, acts);
                       setSelectedTimetableId(newId);
                       Alert.alert('Duplicated', `Duplicated "${activeCollection.name}"`);

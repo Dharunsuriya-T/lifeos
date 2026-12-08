@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Roadmap, RoadmapNode, Goal, Task, Note, Habit } from "../types/lifeOs";
 import { GoalWorkspace } from "./GoalWorkspace";
 import { calculateRoadmapProgress } from "../utils/calculators";
@@ -11,57 +11,30 @@ interface Props {
   notes: Note[];
   habits: Habit[];
   saveRoadmap: (roadmap: Roadmap, nodes: RoadmapNode[]) => void;
-  deleteRoadmap: (type: "roadmaps", id: string) => void;
+  deleteRoadmap: (
+    type: "goals" | "roadmaps" | "tasks" | "projects" | "learningItems" | "notes" | "journals" | "habits",
+    id: string
+  ) => void;
   saveTask: (task: Task) => void;
   saveNote: (note: Note) => void;
   saveHabit: (habit: Habit) => void;
   saveGoal: (goal: Goal) => void;
 }
 
-// Marketplace official templates
-export const MARKETPLACE_TEMPLATES = [
-  {
-    id: "tpl-backend",
-    title: "Backend Developer (Java Stack)",
-    description: "Master corporate enterprise server development from foundations to cloud scaling.",
-    isStatic: true,
-    nodes: [
-      { title: "Java & OOP Basics", description: "Learn variables, classes, inheritance, polymorphism.", resources: "- [Java Tutorials](https://dev.java/learn/)\n- [OOP Guide](https://www.geeksforgeeks.org/object-oriented-programming-oops-concept-in-java/)" },
-      { title: "Java Collections & Streams", description: "Master Lists, Sets, Maps, Lambdas, and Stream APIs.", resources: "- [Collections Overview](https://docs.oracle.com/javase/tutorial/collections/)" },
-      { title: "Relational DBs & PostgreSQL", description: "Study SQL, indexing, joins, transactions, and foreign keys.", resources: "- [Postgres Tutorial](https://www.postgresqltutorial.com/)" },
-      { title: "Spring Boot Foundations", description: "Spring IoC, dependency injection, and spring mvc rest controllers.", resources: "- [Spring Guides](https://spring.io/guides)" },
-      { title: "Spring Security & JWT", description: "Configure token authentication, cors filters, and password encoders.", resources: "- [Spring Security Core](https://spring.io/projects/spring-security)" },
-      { title: "Docker Containerization", description: "Write Dockerfiles and compose databases and backends together.", resources: "- [Docker Docs](https://docs.docker.com/)" },
-      { title: "AWS Deployment", description: "Deploy backends on AWS EC2 or ECS and configure RDS databases.", resources: "- [AWS Server Tutorial](https://aws.amazon.com/)" }
-    ]
-  },
-  {
-    id: "tpl-frontend",
-    title: "Modern Frontend Developer",
-    description: "Master React, TypeScript, and modern styling architectures.",
-    isStatic: true,
-    nodes: [
-      { title: "HTML5 & Semantic Structure", description: "Master semantic tags, accessibility (a11y), and DOM.", resources: "- [MDN HTML Guide](https://developer.mozilla.org/)" },
-      { title: "Vanilla CSS & Responsive Design", description: "Flexbox, Grid, Custom Properties, Media Queries.", resources: "- [CSS Tricks](https://css-tricks.com/)" },
-      { title: "Modern ES6 JavaScript", description: "Promises, async/await, fetching, destructuring.", resources: "- [JavaScript Info](https://javascript.info/)" },
-      { title: "React & Hooks", description: "Components, JSX, useState, useEffect, custom hooks.", resources: "- [React Docs](https://react.dev/)" },
-      { title: "TypeScript Integration", description: "Interfaces, generics, types, config compilation.", resources: "- [TS handbook](https://www.typescriptlang.org/docs/)" },
-      { title: "State Management & React Query", description: "Redux Toolkit, Zustand, or TanStack React Query.", resources: "- [React Query Docs](https://tanstack.com/query/latest)" }
-    ]
-  },
-  {
-    id: "tpl-fitness",
-    title: "Marathon Runner Foundation",
-    description: "Structured cardiovascular training program for physical endurance.",
-    isStatic: true,
-    nodes: [
-      { title: "Base Building (Weeks 1-4)", description: "Aerobic running, 3-5km easy runs 3 times a week.", resources: "- [Hal Higdon Marathon Plan](https://www.halhigdon.com/)" },
-      { title: "Interval Speedwork (Weeks 5-8)", description: "Add interval repeats on track and tempo runs.", resources: "- [Runner World Speedwork](https://www.runnersworld.com/)" },
-      { title: "Long Run Scaling (Weeks 9-12)", description: "Gradually scale weekend runs up to 18km.", resources: "- [Endurance Scaling Info](https://www.runnersworld.com/)" },
-      { title: "Peak Week & Taper (Weeks 13-16)", description: "Peak run of 32km followed by 3 weeks of volume tapering.", resources: "- [Taper Guide](https://www.runnersworld.com/)" }
-    ]
-  }
-];
+import { ROADMAP_SH_TEMPLATES } from "../data/roadmapsData";
+
+type MarketplaceTemplate = (typeof ROADMAP_SH_TEMPLATES)[number] & { isStatic: true };
+type CommunityRoadmapItem = {
+  id: string;
+  title: string;
+  description?: string;
+  isStatic: false;
+  stepCount: number;
+};
+type MarketplaceItem = MarketplaceTemplate | CommunityRoadmapItem;
+
+// Marketplace official templates (Sourced from roadmap.sh reference structures)
+export const MARKETPLACE_TEMPLATES = ROADMAP_SH_TEMPLATES;
 
 export function RoadmapsTab({
   roadmaps,
@@ -81,9 +54,18 @@ export function RoadmapsTab({
   const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
 
   // Import states
-  const [importingTemplate, setImportingTemplate] = useState<any | null>(null);
+  const [importingTemplate, setImportingTemplate] = useState<MarketplaceItem | null>(null);
   const [importGoalId, setImportGoalId] = useState("");
   const [newGoalName, setNewGoalName] = useState("");
+
+  useEffect(() => {
+    if (!importingTemplate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setImportingTemplate(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [importingTemplate]);
 
   const handleTogglePublish = (roadmap: Roadmap) => {
     const updated: Roadmap = {
@@ -95,7 +77,7 @@ export function RoadmapsTab({
     saveRoadmap(updated, nodes);
   };
 
-  const handleStartImport = (template: any) => {
+  const handleStartImport = (template: MarketplaceItem) => {
     setImportingTemplate(template);
     setImportGoalId("");
     setNewGoalName(template.title);
@@ -136,59 +118,58 @@ export function RoadmapsTab({
       updatedAt: new Date().toISOString(),
     };
 
-    let nodeDataList: RoadmapNode[] = [];
-    if (importingTemplate.isStatic) {
-      nodeDataList = importingTemplate.nodes.map((n: any, idx: number) => ({
-        id: crypto.randomUUID(),
-        roadmapId: newRoadmapId,
-        title: n.title,
-        description: n.description || "",
-        resources: n.resources || "",
-        status: "NOT_STARTED",
-        orderIndex: idx,
-        progress: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }));
-    } else {
-      const templateNodes = roadmapNodes
-        .filter((n) => n.roadmapId === importingTemplate.id)
-        .sort((a, b) => a.orderIndex - b.orderIndex);
+    const nodeDataList: RoadmapNode[] = importingTemplate.isStatic
+      ? importingTemplate.nodes.map((n, idx: number) => ({
+          id: crypto.randomUUID(),
+          roadmapId: newRoadmapId,
+          title: n.title,
+          description: n.description || "",
+          resources: n.resources || "",
+          status: "NOT_STARTED" as const,
+          orderIndex: idx,
+          progress: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }))
+      : (() => {
+          const templateNodes = roadmapNodes
+            .filter((n) => n.roadmapId === importingTemplate.id)
+            .sort((a, b) => a.orderIndex - b.orderIndex);
 
-      const idMap = new Map<string, string>();
-      templateNodes.forEach((n) => {
-        idMap.set(n.id, crypto.randomUUID());
-      });
+          const idMap = new Map<string, string>();
+          templateNodes.forEach((n) => {
+            idMap.set(n.id, crypto.randomUUID());
+          });
 
-      nodeDataList = templateNodes.map((n, idx) => ({
-        id: idMap.get(n.id)!,
-        roadmapId: newRoadmapId,
-        parentNodeId: n.parentNodeId ? idMap.get(n.parentNodeId) : undefined,
-        title: n.title,
-        description: n.description || "",
-        resources: n.resources || "",
-        status: "NOT_STARTED",
-        orderIndex: idx,
-        progress: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }));
-    }
+          return templateNodes.map((n, idx) => ({
+            id: idMap.get(n.id)!,
+            roadmapId: newRoadmapId,
+            parentNodeId: n.parentNodeId ? idMap.get(n.parentNodeId) : undefined,
+            title: n.title,
+            description: n.description || "",
+            resources: n.resources || "",
+            status: "NOT_STARTED" as const,
+            orderIndex: idx,
+            progress: 0,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }));
+        })();
 
     saveRoadmap(roadmapData, nodeDataList);
     setImportingTemplate(null);
     setExpandedGoalId(targetGoalId); // Launch Goal Workspace directly
   };
 
-  const communityItems = [
-    ...MARKETPLACE_TEMPLATES.map((t) => ({ ...t, isStatic: true })),
+  const communityItems: MarketplaceItem[] = [
+    ...MARKETPLACE_TEMPLATES.map((t) => ({ ...t, isStatic: true as const })),
     ...roadmaps
       .filter((r) => r.isPublic)
       .map((r) => ({
         id: r.id,
         title: r.title,
         description: r.description,
-        isStatic: false,
+        isStatic: false as const,
         stepCount: roadmapNodes.filter((n) => n.roadmapId === r.id).length,
       })),
   ];
@@ -317,7 +298,7 @@ export function RoadmapsTab({
               </div>
 
               <div style={{ fontSize: "13px", color: "var(--text-muted)" }}>
-                <span>Structured Steps: <strong>{item.isStatic ? (item as any).nodes.length : (item as any).stepCount} Key Steps</strong></span>
+                <span>Structured Steps: <strong>{item.isStatic ? item.nodes.length : item.stepCount} Key Steps</strong></span>
               </div>
 
               <div style={{ marginTop: "auto" }}>
@@ -348,18 +329,30 @@ export function RoadmapsTab({
             saveTask={saveTask}
             saveNote={saveNote}
             saveHabit={saveHabit}
-            deleteEntity={deleteRoadmap as any}
+            deleteEntity={deleteRoadmap}
           />
         );
       })()}
 
       {/* Import selection modal */}
       {importingTemplate && (
-        <div className="modal-overlay">
-          <div className="modal-content">
+        <div className="modal-overlay" onClick={() => setImportingTemplate(null)}>
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import Roadmap"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <h2>Import Roadmap</h2>
-              <button className="btn btn-secondary" style={{ padding: "4px 8px" }} onClick={() => setImportingTemplate(null)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label="Close"
+                style={{ padding: "4px 8px" }}
+                onClick={() => setImportingTemplate(null)}
+              >
                 ✕
               </button>
             </div>

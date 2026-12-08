@@ -5,6 +5,7 @@ import type { Task, Journal, Timetable, TimetableActivity } from '../types/lifeO
 import { calculateDashboardData, getActiveScheduleProfile, getLocalDateStr } from '../utils/calculators';
 import { useTheme } from '../hooks/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { generateUuid } from '../utils/uuid';
 
 interface Props {
   sync: any;
@@ -92,7 +93,7 @@ export default function DashboardScreen({ sync, onNavigate }: Props) {
   const handleAddTarget = () => {
     if (!newTargetTitle.trim()) return;
     saveHorizonGoal({
-      id: 'horizon_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       title: newTargetTitle.trim(),
       period: newTargetPeriod,
       status: 'TODO',
@@ -130,7 +131,7 @@ export default function DashboardScreen({ sync, onNavigate }: Props) {
     const existingJournal = journals.find((j: Journal) => j.entryDate === today);
     
     const journalData: Journal = {
-      id: existingJournal?.id || 'journal_' + Math.random().toString(36).substr(2, 9),
+      id: existingJournal?.id || generateUuid(),
       entryDate: today,
       wins: existingJournal?.wins 
         ? `${existingJournal.wins}\n- ${quickWin}` 

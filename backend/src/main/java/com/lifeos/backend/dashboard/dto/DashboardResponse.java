@@ -1,6 +1,6 @@
 package com.lifeos.backend.dashboard.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 public record DashboardResponse(
@@ -16,6 +16,6 @@ public record DashboardResponse(
     public record DeadlineDto(
         String title,
         String type, // TASK, PROJECT, ROADMAP_NODE
-        LocalDateTime deadline
+        Instant deadline
     ) {}
 }

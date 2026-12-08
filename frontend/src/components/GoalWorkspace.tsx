@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import type { Goal, Roadmap, RoadmapNode, Task, Note, Habit } from "../types/lifeOs";
 import { calculateNodeProgress, calculateRoadmapProgress, getLocalDateStr, isValidDateStr } from "../utils/calculators";
+import { toIsoTimestamp, toDateInputValue } from "../utils/dateUtils";
 import { MARKETPLACE_TEMPLATES } from "./RoadmapsTab";
 import { useFeedback } from "../hooks/useFeedback";
 
@@ -64,6 +65,23 @@ export function GoalWorkspace({
   const [showImportModal, setShowImportModal] = useState(false);
   const [showHabitsBox, setShowHabitsBox] = useState(false);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (activeResourceNote) {
+        setActiveResourceNote(null);
+      } else if (showImportModal) {
+        setShowImportModal(false);
+      } else if (selectedNode) {
+        setSelectedNode(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeResourceNote, showImportModal, selectedNode, onClose]);
+
   // Node Editing States
   const [editingNodeTitle, setEditingNodeTitle] = useState("");
   const [editingNodeDesc, setEditingNodeDesc] = useState("");
@@ -71,16 +89,37 @@ export function GoalWorkspace({
   const [editingNodeDeadline, setEditingNodeDeadline] = useState("");
   const [editingNodeStatus, setEditingNodeStatus] = useState<RoadmapNode["status"]>("NOT_STARTED");
 
-  const [currentRoadmapId, setCurrentRoadmapId] = useState<string | null>(null);
+  const [roadmapSelection, setRoadmapSelection] = useState<{ goalId: string; id: string | null }>({
+    goalId: goal.id,
+    id: null,
+  });
+  const currentRoadmapId = roadmapSelection.goalId === goal.id ? roadmapSelection.id : null;
+  const setCurrentRoadmapId = (id: string | null) => setRoadmapSelection({ goalId: goal.id, id });
 
-  useEffect(() => {
-    setCurrentRoadmapId(null);
-  }, [goal.id]);
+  const selectNode = (node: RoadmapNode | null) => {
+    setSelectedNode(node);
+    if (node) {
+      setEditingNodeTitle(node.title);
+      setEditingNodeDesc(node.description || "");
+      setEditingNodeResources(node.resources || "");
+      setEditingNodeDeadline(toDateInputValue(node.deadline));
+      setEditingNodeStatus(node.status);
+    } else {
+      setEditingNodeTitle("");
+      setEditingNodeDesc("");
+      setEditingNodeResources("");
+      setEditingNodeDeadline("");
+      setEditingNodeStatus("NOT_STARTED");
+    }
+  };
 
   // Find the active roadmap (supports nesting)
   const mainRoadmap = roadmaps.find((r) => r.goalId === goal.id && !r.parentRoadmapNodeId);
   const roadmap = currentRoadmapId ? roadmaps.find((r) => r.id === currentRoadmapId) : mainRoadmap;
-  const activeNodes = roadmap ? roadmapNodes.filter((n) => n.roadmapId === roadmap.id) : [];
+  const activeNodes = useMemo(
+    () => (roadmap ? roadmapNodes.filter((n) => n.roadmapId === roadmap.id) : []),
+    [roadmap, roadmapNodes]
+  );
 
   const breadcrumbs = useMemo(() => {
     const list: { id: string | null; title: string }[] = [];
@@ -102,23 +141,6 @@ export function GoalWorkspace({
     }
     return list;
   }, [roadmap, roadmaps, roadmapNodes]);
-
-  // Update inline form fields when selectedNode changes
-  useEffect(() => {
-    if (selectedNode) {
-      setEditingNodeTitle(selectedNode.title);
-      setEditingNodeDesc(selectedNode.description || "");
-      setEditingNodeResources(selectedNode.resources || "");
-      setEditingNodeDeadline(selectedNode.deadline || "");
-      setEditingNodeStatus(selectedNode.status);
-    } else {
-      setEditingNodeTitle("");
-      setEditingNodeDesc("");
-      setEditingNodeResources("");
-      setEditingNodeDeadline("");
-      setEditingNodeStatus("NOT_STARTED");
-    }
-  }, [selectedNode]);
 
   // Derived Rescheduling values to avoid calling setState inside an effect
   const { overdueDaysToShift, showRescheduleBanner } = useMemo(() => {
@@ -178,11 +200,11 @@ export function GoalWorkspace({
         const timePart = t.dueDate.includes("T") ? t.dueDate.split("T")[1] : "12:00:00";
 
         if (t.status !== "DONE" && dateStr < todayStr) {
-          t.dueDate = `${todayStr}T${timePart}`;
+          t.dueDate = toIsoTimestamp(`${todayStr}T${timePart}`);
           saveTask(t);
         } else if (dateStr >= todayStr) {
           originalDate.setDate(originalDate.getDate() + overdueDaysToShift);
-          t.dueDate = `${getLocalDateStr(originalDate)}T${timePart}`;
+          t.dueDate = toIsoTimestamp(`${getLocalDateStr(originalDate)}T${timePart}`);
           saveTask(t);
         }
       }
@@ -195,11 +217,11 @@ export function GoalWorkspace({
         const originalDate = new Date(n.deadline);
         const dateStr = n.deadline.split("T")[0];
         if (n.status !== "COMPLETED" && dateStr < todayStr) {
-          n.deadline = todayStr;
+          n.deadline = toIsoTimestamp(todayStr, "23:59:59");
           nodesChanged = true;
         } else if (dateStr >= todayStr) {
           originalDate.setDate(originalDate.getDate() + overdueDaysToShift);
-          n.deadline = getLocalDateStr(originalDate);
+          n.deadline = toIsoTimestamp(getLocalDateStr(originalDate), "23:59:59");
           nodesChanged = true;
         }
       }
@@ -216,7 +238,7 @@ export function GoalWorkspace({
       goalDate.setDate(goalDate.getDate() + overdueDaysToShift);
       saveGoal({
         ...goal,
-        targetDate: getLocalDateStr(goalDate),
+        targetDate: toIsoTimestamp(getLocalDateStr(goalDate), "23:59:59"),
       });
     }
 
@@ -240,7 +262,11 @@ export function GoalWorkspace({
     saveRoadmap(roadmapData, []);
   };
 
-  const handleImportRoadmap = (template: any) => {
+  const handleImportRoadmap = (
+    template:
+      | ((typeof MARKETPLACE_TEMPLATES)[number] & { isStatic: true })
+      | { id: string; title: string; description?: string; isStatic?: false; stepCount?: number }
+  ) => {
     const newRoadmapId = crypto.randomUUID();
     const roadmapData: Roadmap = {
       id: newRoadmapId,
@@ -253,44 +279,43 @@ export function GoalWorkspace({
       updatedAt: new Date().toISOString(),
     };
 
-    let nodeDataList: RoadmapNode[] = [];
-    if (template.isStatic) {
-      nodeDataList = template.nodes.map((n: any, idx: number) => ({
-        id: crypto.randomUUID(),
-        roadmapId: newRoadmapId,
-        title: n.title,
-        description: n.description || "",
-        resources: n.resources || "",
-        status: "NOT_STARTED",
-        orderIndex: idx,
-        progress: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }));
-    } else {
-      const templateNodes = roadmapNodes
-        .filter((n) => n.roadmapId === template.id)
-        .sort((a, b) => a.orderIndex - b.orderIndex);
+    const nodeDataList: RoadmapNode[] = template.isStatic
+      ? template.nodes.map((n, idx: number) => ({
+          id: crypto.randomUUID(),
+          roadmapId: newRoadmapId,
+          title: n.title,
+          description: n.description || "",
+          resources: n.resources || "",
+          status: "NOT_STARTED" as const,
+          orderIndex: idx,
+          progress: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }))
+      : (() => {
+          const templateNodes = roadmapNodes
+            .filter((n) => n.roadmapId === template.id)
+            .sort((a, b) => a.orderIndex - b.orderIndex);
 
-      const idMap = new Map<string, string>();
-      templateNodes.forEach((n) => {
-        idMap.set(n.id, crypto.randomUUID());
-      });
+          const idMap = new Map<string, string>();
+          templateNodes.forEach((n) => {
+            idMap.set(n.id, crypto.randomUUID());
+          });
 
-      nodeDataList = templateNodes.map((n, idx) => ({
-        id: idMap.get(n.id)!,
-        roadmapId: newRoadmapId,
-        parentNodeId: n.parentNodeId ? idMap.get(n.parentNodeId) : undefined,
-        title: n.title,
-        description: n.description || "",
-        resources: n.resources || "",
-        status: "NOT_STARTED",
-        orderIndex: idx,
-        progress: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }));
-    }
+          return templateNodes.map((n, idx) => ({
+            id: idMap.get(n.id)!,
+            roadmapId: newRoadmapId,
+            parentNodeId: n.parentNodeId ? idMap.get(n.parentNodeId) : undefined,
+            title: n.title,
+            description: n.description || "",
+            resources: n.resources || "",
+            status: "NOT_STARTED" as const,
+            orderIndex: idx,
+            progress: 0,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }));
+        })();
 
     saveRoadmap(roadmapData, nodeDataList);
     setShowImportModal(false);
@@ -311,6 +336,7 @@ export function GoalWorkspace({
       updatedAt: new Date().toISOString(),
     };
     saveRoadmap(roadmap, [...activeNodes, newNode]);
+    selectNode(newNode);
   };
 
   const handleUpdateNode = () => {
@@ -332,14 +358,14 @@ export function GoalWorkspace({
       title: editingNodeTitle,
       description: editingNodeDesc,
       resources: editingNodeResources,
-      deadline: editingNodeDeadline || undefined,
+      deadline: editingNodeDeadline ? toIsoTimestamp(editingNodeDeadline, "23:59:59") : undefined,
       status: editingNodeStatus,
       updatedAt: new Date().toISOString(),
     };
 
     const newNodes = activeNodes.map((n) => (n.id === selectedNode.id ? updated : n));
     saveRoadmap(roadmap, newNodes);
-    setSelectedNode(updated);
+    selectNode(updated);
 
     setSettingsSaved(true);
     setTimeout(() => {
@@ -354,7 +380,7 @@ export function GoalWorkspace({
       .filter((n) => n.id !== nodeId)
       .map((n) => (n.parentNodeId === nodeId ? { ...n, parentNodeId: undefined } : n));
     saveRoadmap(roadmap, updatedNodes);
-    setSelectedNode(null);
+    selectNode(null);
   };
 
   // Node tasks handlers
@@ -380,7 +406,7 @@ export function GoalWorkspace({
       description: "Milestone created in workspace node details",
       status: "TODO",
       priority: "HIGH",
-      dueDate: `${newMilestoneDate}T12:00:00`,
+      dueDate: toIsoTimestamp(`${newMilestoneDate}T12:00:00`),
       isRecurring: false,
       estimatedTime: 0,
       actualTime: 0,
@@ -458,57 +484,6 @@ export function GoalWorkspace({
 
 
 
-  // Render tree helper
-  const renderTreeNodes = (parentTaskId: string | undefined, depth: number = 0) => {
-    const childTasks = tasks.filter(
-      (t) => t.goalId === goal.id && !t.title.startsWith("[Milestone]") && t.parentTaskId === parentTaskId
-    );
-    if (childTasks.length === 0) return null;
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "8px",
-          marginLeft: depth > 0 ? "20px" : "0",
-          borderLeft: depth > 0 ? "1px dashed var(--surface-border)" : "none",
-          paddingLeft: depth > 0 ? "12px" : "0",
-        }}
-      >
-        {childTasks.map((task) => (
-          <div key={task.id} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "13px" }}>
-              <input
-                type="checkbox"
-                checked={task.status === "DONE"}
-                onChange={() => handleToggleTask(task)}
-                style={{ width: "15px", height: "15px", accentColor: "var(--primary)", cursor: "pointer" }}
-              />
-              <span
-                style={{
-                  textDecoration: task.status === "DONE" ? "line-through" : "none",
-                  color: task.status === "DONE" ? "var(--text-muted)" : "inherit",
-                  flexGrow: 1,
-                }}
-              >
-                {task.title}
-              </span>
-              <button
-                className="btn"
-                style={{ padding: "2px 6px", fontSize: "11px", color: "var(--danger)", background: "transparent" }}
-                onClick={() => handleDeleteTask(task.id)}
-              >
-                ✕
-              </button>
-            </div>
-            {renderTreeNodes(task.id, depth + 1)}
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  // Render Roadmap View Step
   // Render Roadmap View Step
   const renderRoadmapNode = (node: RoadmapNode, index: number) => {
     const nodeProgress = calculateNodeProgress(node.id, roadmapNodes, tasks, roadmaps);
@@ -539,6 +514,9 @@ export function GoalWorkspace({
           className={`roadmap-node-card ${
             node.status === "COMPLETED" ? "completed" : node.status === "IN_PROGRESS" ? "in_progress" : ""
           }`}
+          role="button"
+          tabIndex={0}
+          aria-label={`Open settings for ${node.title}`}
           style={{
             display: "flex",
             flexDirection: "column",
@@ -551,8 +529,15 @@ export function GoalWorkspace({
             border: "1px solid var(--surface-border)",
             cursor: "pointer",
             transition: "transform 0.2s ease, box-shadow 0.2s ease",
+            textAlign: "left",
           }}
-          onClick={() => setSelectedNode(node)}
+          onClick={() => selectNode(node)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectNode(node);
+            }
+          }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }} onClick={(e) => e.stopPropagation()}>
@@ -747,7 +732,7 @@ export function GoalWorkspace({
           <button
             className="btn"
             style={{ padding: "2px 6px", fontSize: "11px", color: "var(--primary)", background: "transparent" }}
-            onClick={() => setSelectedNode(node)}
+            onClick={() => selectNode(node)}
           >
             details
           </button>
@@ -1038,7 +1023,7 @@ export function GoalWorkspace({
           <div>
             <button
               className="btn btn-secondary"
-              onClick={() => setSelectedNode(null)}
+              onClick={() => selectNode(null)}
               style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "13px" }}
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1162,7 +1147,7 @@ export function GoalWorkspace({
                           title: editingNodeTitle || selectedNode.title,
                           description: editingNodeDesc || selectedNode.description,
                           resources: editingNodeResources || selectedNode.resources,
-                          deadline: editingNodeDeadline || selectedNode.deadline,
+                          deadline: editingNodeDeadline ? toIsoTimestamp(editingNodeDeadline, "23:59:59") : selectedNode.deadline,
                           status: editingNodeStatus || selectedNode.status,
                           updatedAt: new Date().toISOString()
                         };
@@ -1170,7 +1155,7 @@ export function GoalWorkspace({
                         saveRoadmap(roadmap!, parentNodes);
 
                         setCurrentRoadmapId(subRoadmap.id);
-                        setSelectedNode(null); // Close sidebar details
+                        selectNode(null); // Close sidebar details
                       }}
                     >
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -1191,14 +1176,14 @@ export function GoalWorkspace({
                           title: editingNodeTitle || selectedNode.title,
                           description: editingNodeDesc || selectedNode.description,
                           resources: editingNodeResources || selectedNode.resources,
-                          deadline: editingNodeDeadline || selectedNode.deadline,
+                          deadline: editingNodeDeadline ? toIsoTimestamp(editingNodeDeadline, "23:59:59") : selectedNode.deadline,
                           status: editingNodeStatus || selectedNode.status,
                           updatedAt: new Date().toISOString()
                         };
                         const parentNodes = activeNodes.map((n) => (n.id === selectedNode.id ? updated : n));
                         saveRoadmap(roadmap!, parentNodes);
 
-                        const subId = 'rm_' + Math.random().toString(36).substr(2, 9);
+                        const subId = crypto.randomUUID();
                         saveRoadmap({
                           id: subId,
                           goalId: goal.id,
@@ -1209,7 +1194,7 @@ export function GoalWorkspace({
                           isPublic: false
                         }, []);
                         setCurrentRoadmapId(subId);
-                        setSelectedNode(null);
+                        selectNode(null);
                       }}
                     >
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -1365,7 +1350,7 @@ export function GoalWorkspace({
                       <select
                         className="select"
                         value={newHabitFreq}
-                        onChange={(e) => setNewHabitFreq(e.target.value as any)}
+                        onChange={(e) => setNewHabitFreq(e.target.value as "DAILY" | "WEEKLY")}
                         style={{ flexGrow: 1 }}
                       >
                         <option value="DAILY">Daily</option>
@@ -1395,12 +1380,21 @@ export function GoalWorkspace({
       <>
         {renderNodeView()}
         {activeResourceNote && (
-          <div className="modal-overlay" style={{ zIndex: 1100 }}>
-            <div className="modal-content" style={{ width: "500px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div className="modal-header">
+          <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setActiveResourceNote(null)}>
+            <div
+              className="modal-content"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Edit Resource"
+              style={{ width: "500px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header" style={{ marginBottom: 0 }}>
                 <h2 style={{ fontSize: "18px", fontWeight: "700" }}>Edit Resource</h2>
                 <button
+                  type="button"
                   className="btn"
+                  aria-label="Close"
                   style={{ padding: "4px 8px", background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "18px" }}
                   onClick={() => setActiveResourceNote(null)}
                 >
@@ -1501,8 +1495,8 @@ export function GoalWorkspace({
           <h2 style={{ fontSize: "20px", marginTop: "4px" }}>{goal.title}</h2>
         </div>
 
-        <div style={{ display: "flex", gap: "12px" }}>
-          <div style={{ display: "flex", border: "1px solid var(--surface-border)", borderRadius: "6px", overflow: "hidden" }}>
+        <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ display: "flex", border: "1px solid var(--surface-border)", borderRadius: "6px", overflowX: "auto", maxWidth: "100%" }}>
             <button
               className="btn"
               style={{
@@ -1667,7 +1661,7 @@ export function GoalWorkspace({
                       const parentNode = roadmapNodes.find(n => n.id === roadmap.parentRoadmapNodeId);
                       const parentRoadmap = parentNode ? roadmaps.find(r => r.id === parentNode.roadmapId) : null;
                       setCurrentRoadmapId(parentRoadmap ? parentRoadmap.id : null);
-                      setSelectedNode(parentNode || null);
+                      selectNode(parentNode || null);
                     }}
                   >
                     Back
@@ -1689,9 +1683,9 @@ export function GoalWorkspace({
                               if (crumb.id) {
                                 const rmObj = roadmaps.find(r => r.id === crumb.id);
                                 const parentNode = rmObj && rmObj.parentRoadmapNodeId ? roadmapNodes.find(n => n.id === rmObj.parentRoadmapNodeId) : null;
-                                setSelectedNode(parentNode || null);
+                                selectNode(parentNode || null);
                               } else {
-                                setSelectedNode(null);
+                                selectNode(null);
                               }
                             }}
                           >
@@ -2005,12 +1999,21 @@ export function GoalWorkspace({
       </div>
 
       {activeResourceNote && (
-        <div className="modal-overlay" style={{ zIndex: 1100 }}>
-          <div className="modal-content" style={{ width: "500px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div className="modal-header">
+        <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setActiveResourceNote(null)}>
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Resource"
+            style={{ width: "500px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header" style={{ marginBottom: 0 }}>
               <h2 style={{ fontSize: "18px", fontWeight: "700" }}>Edit Resource</h2>
               <button
+                type="button"
                 className="btn"
+                aria-label="Close"
                 style={{ padding: "4px 8px", background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "18px" }}
                 onClick={() => setActiveResourceNote(null)}
               >
@@ -2086,25 +2089,34 @@ export function GoalWorkspace({
       )}
       {showImportModal && (() => {
         const importableItems = [
-          ...MARKETPLACE_TEMPLATES.map((t) => ({ ...t, isStatic: true })),
+          ...MARKETPLACE_TEMPLATES.map((t) => ({ ...t, isStatic: true as const })),
           ...roadmaps
             .filter((r) => r.isPublic)
             .map((r) => ({
               id: r.id,
               title: r.title,
               description: r.description,
-              isStatic: false,
+              isStatic: false as const,
               stepCount: roadmapNodes.filter((n) => n.roadmapId === r.id).length,
             })),
         ];
 
         return (
-          <div className="modal-overlay" style={{ zIndex: 1100 }}>
-            <div className="modal-content" style={{ width: "550px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", maxHeight: "80vh", overflowY: "auto" }}>
-              <div className="modal-header">
+          <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setShowImportModal(false)}>
+            <div
+              className="modal-content"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Import Community Roadmap"
+              style={{ width: "550px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", maxHeight: "80vh", overflowY: "auto" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header" style={{ marginBottom: 0 }}>
                 <h2 style={{ fontSize: "18px", fontWeight: "700" }}>Import Community Roadmap</h2>
                 <button
+                  type="button"
                   className="btn"
+                  aria-label="Close"
                   style={{ padding: "4px 8px", background: "transparent", border: "none", color: "var(--text-muted)", fontSize: "18px" }}
                   onClick={() => setShowImportModal(false)}
                 >
@@ -2152,9 +2164,9 @@ export function GoalWorkspace({
                             {item.description}
                           </span>
                         )}
-                        {!(item as any).isStatic && (item as any).stepCount !== undefined && (
+                        {!item.isStatic && item.stepCount !== undefined && (
                           <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                            Steps count: {(item as any).stepCount}
+                            Steps count: {item.stepCount}
                           </span>
                         )}
                       </div>

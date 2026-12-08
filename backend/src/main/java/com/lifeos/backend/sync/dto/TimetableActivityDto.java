@@ -1,6 +1,6 @@
 package com.lifeos.backend.sync.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record TimetableActivityDto(
@@ -15,6 +15,6 @@ public record TimetableActivityDto(
     String color,
     String repeatSettings,
     Integer reminderOffset,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

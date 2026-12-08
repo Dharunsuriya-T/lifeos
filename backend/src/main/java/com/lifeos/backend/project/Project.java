@@ -8,7 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -38,5 +38,5 @@ public class Project extends BaseEntity {
     @Column(nullable = false)
     private ProjectStatus status;
 
-    private LocalDateTime deadline;
+    private Instant deadline;
 }

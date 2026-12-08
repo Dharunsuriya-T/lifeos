@@ -5,7 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,5 +14,6 @@ import java.util.UUID;
 public interface JournalRepository extends JpaRepository<Journal, UUID> {
     List<Journal> findByUser(User user);
     Optional<Journal> findByUserAndEntryDate(User user, LocalDate date);
-    List<Journal> findByUserAndUpdatedAtAfter(User user, LocalDateTime timestamp);
+    List<Journal> findByUserAndUpdatedAtAfter(User user, Instant timestamp);
+    Optional<Journal> findByIdAndUserId(UUID id, UUID userId);
 }

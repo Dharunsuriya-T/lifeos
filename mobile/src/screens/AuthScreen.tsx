@@ -68,21 +68,40 @@ export default function AuthScreen({ onLoginSuccess }: Props) {
 
     try {
       const serverUrl = await getServerUrl();
-      const endpoint = mode === 'LOGIN' ? '/auth/login' : '/auth/register';
-      const payload = mode === 'LOGIN' 
-        ? { email: email.trim(), password }
-        : { name: name.trim(), email: email.trim(), password };
-
-      const response = await axios.post(`${serverUrl}${endpoint}`, payload);
-
-      if (response.data?.accessToken) {
-        await setAccessToken(response.data.accessToken);
-        if (response.data.refreshToken) {
+      if (mode === 'LOGIN') {
+        const response = await axios.post(`${serverUrl}/auth/login`, {
+          email: email.trim(),
+          password,
+        });
+        if (response.data?.accessToken && response.data?.refreshToken) {
+          await setAccessToken(response.data.accessToken);
           await setRefreshToken(response.data.refreshToken);
+          onLoginSuccess();
+        } else {
+          setErrorMessage('Authentication response is missing tokens.');
         }
-        onLoginSuccess();
       } else {
-        setErrorMessage('Authentication response is missing access token.');
+        const parts = name.trim().split(/\s+/);
+        const firstName = parts[0] || name.trim();
+        const lastName = parts.length > 1 ? parts.slice(1).join(' ') : '';
+        await axios.post(`${serverUrl}/auth/register`, {
+          email: email.trim(),
+          password,
+          firstName,
+          lastName,
+        });
+        const loginRes = await axios.post(`${serverUrl}/auth/login`, {
+          email: email.trim(),
+          password,
+        });
+        if (loginRes.data?.accessToken && loginRes.data?.refreshToken) {
+          await setAccessToken(loginRes.data.accessToken);
+          await setRefreshToken(loginRes.data.refreshToken);
+          onLoginSuccess();
+        } else {
+          setErrorMessage('Registration succeeded, please sign in.');
+          setMode('LOGIN');
+        }
       }
     } catch (err: any) {
       console.error(err);

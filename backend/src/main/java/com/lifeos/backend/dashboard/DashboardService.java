@@ -1,5 +1,6 @@
 package com.lifeos.backend.dashboard;
 
+import com.lifeos.backend.common.TimezoneResolver;
 import com.lifeos.backend.dashboard.dto.DashboardResponse;
 import com.lifeos.backend.goal.Goal;
 import com.lifeos.backend.goal.GoalRepository;
@@ -11,7 +12,6 @@ import com.lifeos.backend.journal.Journal;
 import com.lifeos.backend.journal.JournalRepository;
 import com.lifeos.backend.project.Project;
 import com.lifeos.backend.project.ProjectRepository;
-import com.lifeos.backend.roadmap.RoadmapNode;
 import com.lifeos.backend.roadmap.RoadmapNodeRepository;
 import com.lifeos.backend.task.Task;
 import com.lifeos.backend.task.TaskRepository;
@@ -23,9 +23,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -49,19 +50,30 @@ public class DashboardService {
     }
 
     public DashboardResponse getDashboardData() {
+        return getDashboardData(null);
+    }
+
+    public DashboardResponse getDashboardData(String timeZone) {
         User user = getCurrentUser();
-        LocalDate today = LocalDate.now();
-        LocalDateTime todayStart = today.atStartOfDay();
-        LocalDateTime todayEnd = today.atTime(LocalTime.MAX);
+        ZoneId zoneId = TimezoneResolver.resolveZoneId(timeZone);
+        Instant now = Instant.now();
+        LocalDate today = LocalDate.now(zoneId);
+        Instant todayStart = today.atStartOfDay(zoneId).toInstant();
+        Instant todayEnd = today.plusDays(1).atStartOfDay(zoneId).toInstant();
 
         // Tasks
         List<Task> allTasks = taskRepository.findByUser(user);
         long todayTasksCount = allTasks.stream()
-                .filter(t -> t.getDueDate() != null && !t.getDueDate().toLocalDate().isAfter(today) && t.getStatus() != TaskStatus.DONE)
+                .filter(t -> t.getDueDate() != null
+                        && !t.getDueDate().atZone(zoneId).toLocalDate().isAfter(today)
+                        && t.getStatus() != TaskStatus.DONE)
                 .count();
 
         long completedTasksToday = allTasks.stream()
-                .filter(t -> t.getStatus() == TaskStatus.DONE && t.getUpdatedAt() != null && t.getUpdatedAt().isAfter(todayStart) && t.getUpdatedAt().isBefore(todayEnd))
+                .filter(t -> t.getStatus() == TaskStatus.DONE
+                        && t.getUpdatedAt() != null
+                        && !t.getUpdatedAt().isBefore(todayStart)
+                        && t.getUpdatedAt().isBefore(todayEnd))
                 .count();
 
         // Goals
@@ -91,26 +103,21 @@ public class DashboardService {
         int journalStreak = calculateJournalStreak(journals, today);
 
         // Upcoming Deadlines (next 7 days)
-        LocalDateTime nextWeek = LocalDateTime.now().plusDays(7);
+        Instant nextWeek = now.plus(7, ChronoUnit.DAYS);
         List<DashboardResponse.DeadlineDto> deadlines = new ArrayList<>();
 
-        // 1. Task Deadlines
         allTasks.stream()
-                .filter(t -> t.getDueDate() != null && t.getDueDate().isAfter(LocalDateTime.now()) && t.getDueDate().isBefore(nextWeek) && t.getStatus() != TaskStatus.DONE)
+                .filter(t -> t.getDueDate() != null && t.getDueDate().isAfter(now) && t.getDueDate().isBefore(nextWeek) && t.getStatus() != TaskStatus.DONE)
                 .forEach(t -> deadlines.add(new DashboardResponse.DeadlineDto(t.getTitle(), "TASK", t.getDueDate())));
 
-        // 2. Project Deadlines
         projects.stream()
-                .filter(p -> p.getDeadline() != null && p.getDeadline().isAfter(LocalDateTime.now()) && p.getDeadline().isBefore(nextWeek) && p.getStatus() != com.lifeos.backend.project.ProjectStatus.COMPLETED)
+                .filter(p -> p.getDeadline() != null && p.getDeadline().isAfter(now) && p.getDeadline().isBefore(nextWeek) && p.getStatus() != com.lifeos.backend.project.ProjectStatus.COMPLETED)
                 .forEach(p -> deadlines.add(new DashboardResponse.DeadlineDto(p.getTitle(), "PROJECT", p.getDeadline())));
 
-        // 3. Roadmap Node Deadlines
-        // Fetch all roadmap nodes for the user's roadmaps
-        roadmapNodeRepository.findByUserAndUpdatedAtAfter(user, LocalDateTime.now().minusYears(10)).stream()
-                .filter(rn -> rn.getDeadline() != null && rn.getDeadline().isAfter(LocalDateTime.now()) && rn.getDeadline().isBefore(nextWeek) && rn.getStatus() != com.lifeos.backend.roadmap.RoadmapNodeStatus.COMPLETED)
+        roadmapNodeRepository.findByUserAndUpdatedAtAfter(user, Instant.EPOCH).stream()
+                .filter(rn -> rn.getDeadline() != null && rn.getDeadline().isAfter(now) && rn.getDeadline().isBefore(nextWeek) && rn.getStatus() != com.lifeos.backend.roadmap.RoadmapNodeStatus.COMPLETED)
                 .forEach(rn -> deadlines.add(new DashboardResponse.DeadlineDto(rn.getTitle(), "ROADMAP_NODE", rn.getDeadline())));
 
-        // Sort deadlines ascending
         deadlines.sort(Comparator.comparing(DashboardResponse.DeadlineDto::deadline));
 
         return new DashboardResponse(

@@ -43,3 +43,13 @@ jwt:
 
 google:
   client-id: ${GOOGLE_CLIENT_ID}
+
+lifeos:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://crow-s.vercel.app}
+  encryption:
+    key: ${LIFEOS_ENCRYPTION_KEY:}
+    key-id: ${LIFEOS_ENCRYPTION_KEY_ID:k1}
+    previous-keys: ${LIFEOS_ENCRYPTION_PREVIOUS_KEYS:}
+    legacy-key: ${LIFEOS_ENCRYPTION_LEGACY_KEY:}
+    allow-legacy-plaintext: ${LIFEOS_ENCRYPTION_ALLOW_LEGACY_PLAINTEXT:true}

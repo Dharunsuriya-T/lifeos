@@ -1,6 +1,6 @@
 package com.lifeos.backend.sync.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record NoteDto(
@@ -17,6 +17,6 @@ public record NoteDto(
     boolean isPinned,
     boolean isFavorite,
     String tags,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

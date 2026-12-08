@@ -34,6 +34,15 @@ export function AnalyticsTab({
   const [backendData, setBackendData] = useState<AnalyticsData | null>(null);
 
   useEffect(() => {
+    if (!showWrapped) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowWrapped(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showWrapped]);
+
+  useEffect(() => {
     const loadBackendAnalytics = async () => {
       const accessToken = getAccessToken();
       if (!accessToken) return;
@@ -113,9 +122,9 @@ export function AnalyticsTab({
     });
 
     return {
-      wins: winsList.length > 0 ? winsList : ["Self-reflection and continuous tracking"],
-      lessons: lessonsList.length > 0 ? lessonsList : ["Patience and consistent effort are key to progress"],
-      gratitude: gratitudeList.length > 0 ? gratitudeList : ["My health, career journey, and personal growth"],
+      wins: winsList,
+      lessons: lessonsList,
+      gratitude: gratitudeList,
       completedTasksCount,
       habitCompletionRate,
       activeHorizon: activeHorizon.map(g => g.title),
@@ -206,7 +215,7 @@ Powered by Crow`;
           </div>
 
           {/* Growth Trends Chart */}
-          <div className="card" style={{ gridColumn: "span 2", display: "flex", flexDirection: "column", gap: "18px" }}>
+          <div className="card grid-span-2" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             <h3 style={{ margin: 0, fontSize: "18px" }}>Weekly Growth Trend</h3>
             
             {/* Simple CSS Bar Chart */}
@@ -282,26 +291,39 @@ Powered by Crow`;
       {showWrapped && (() => {
         const stats = getWrappedStats();
         return (
-          <div className="modal-overlay">
-            <div className="modal-content" style={{
-              background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)",
-              color: "#f8fafc",
-              border: "1px solid rgba(255,255,255,0.1)",
-              width: "550px",
-              position: "relative",
-              overflow: "hidden",
-              borderRadius: "16px",
-              boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)"
-            }}>
+          <div className="modal-overlay" onClick={() => setShowWrapped(false)}>
+            <div
+              className="modal-content"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Weekly Growth Wrapped"
+              style={{
+                background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)",
+                color: "#f8fafc",
+                border: "1px solid rgba(255,255,255,0.1)",
+                width: "550px",
+                position: "relative",
+                overflow: "hidden",
+                borderRadius: "16px",
+                boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)"
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
               {/* Decorative glows */}
               <div style={{ position: "absolute", top: "-10%", left: "-10%", width: "250px", height: "250px", borderRadius: "50%", background: "radial-gradient(circle, rgba(99,102,241,0.2) 0%, rgba(99,102,241,0) 70%)", pointerEvents: "none" }}></div>
               <div style={{ position: "absolute", bottom: "-10%", right: "-10%", width: "250px", height: "250px", borderRadius: "50%", background: "radial-gradient(circle, rgba(236,72,153,0.2) 0%, rgba(236,72,153,0) 70%)", pointerEvents: "none" }}></div>
 
-              <div className="modal-header" style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", padding: "20px 24px" }}>
+              <div className="modal-header" style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", padding: "20px 24px", marginBottom: 0 }}>
                 <h2 style={{ fontSize: "22px", fontWeight: "800", color: "#f1f5f9", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
                   Weekly Growth Wrapped
                 </h2>
-                <button className="btn" style={{ padding: "4px 8px", background: "transparent", border: "none", color: "#94a3b8", fontSize: "20px" }} onClick={() => setShowWrapped(false)}>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-label="Close"
+                  style={{ padding: "4px 8px", background: "transparent", border: "none", color: "#94a3b8", fontSize: "20px" }}
+                  onClick={() => setShowWrapped(false)}
+                >
                   ✕
                 </button>
               </div>
@@ -328,11 +350,15 @@ Powered by Crow`;
                   <h4 style={{ margin: "0 0 8px", fontSize: "13px", color: "#fbbf24", fontWeight: "700", textTransform: "uppercase", display: "flex", alignItems: "center", gap: "6px" }}>
                     Highlight Wins
                   </h4>
-                  <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "13px", color: "#cbd5e1", display: "flex", flexDirection: "column", gap: "6px" }}>
-                    {stats.wins.map((win, idx) => (
-                      <li key={idx}>{win}</li>
-                    ))}
-                  </ul>
+                  {stats.wins.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: "13px", color: "#94a3b8", fontStyle: "italic" }}>No wins logged this week yet.</p>
+                  ) : (
+                    <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "13px", color: "#cbd5e1", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      {stats.wins.map((win, idx) => (
+                        <li key={idx}>{win}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 {/* Lessons Learned */}
@@ -340,11 +366,15 @@ Powered by Crow`;
                   <h4 style={{ margin: "0 0 8px", fontSize: "13px", color: "#a78bfa", fontWeight: "700", textTransform: "uppercase", display: "flex", alignItems: "center", gap: "6px" }}>
                     Lessons Learned
                   </h4>
-                  <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "13px", color: "#cbd5e1", display: "flex", flexDirection: "column", gap: "6px" }}>
-                    {stats.lessons.map((lesson, idx) => (
-                      <li key={idx}>{lesson}</li>
-                    ))}
-                  </ul>
+                  {stats.lessons.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: "13px", color: "#94a3b8", fontStyle: "italic" }}>No lessons logged this week yet.</p>
+                  ) : (
+                    <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "13px", color: "#cbd5e1", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      {stats.lessons.map((lesson, idx) => (
+                        <li key={idx}>{lesson}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
 

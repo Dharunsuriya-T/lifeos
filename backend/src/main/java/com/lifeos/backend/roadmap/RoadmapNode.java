@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -41,7 +41,7 @@ public class RoadmapNode extends BaseEntity {
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
-    private LocalDateTime deadline;
+    private Instant deadline;
 
     @Column(nullable = false)
     private int progress;

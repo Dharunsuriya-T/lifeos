@@ -1,9 +1,9 @@
 package com.lifeos.backend.exception;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record ErrorResponse(
-        LocalDateTime timestamp,
+        Instant timestamp,
         int status,
         String message
 ) {}

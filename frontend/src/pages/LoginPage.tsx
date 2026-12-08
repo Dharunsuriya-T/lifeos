@@ -5,9 +5,12 @@ import { login, googleLogin } from "../api/authApi";
 import api from "../api/axios";
 import type { LoginFormData } from "../types/auth";
 import { saveTokens } from "../utils/auth";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
+import { useSeo } from "../hooks/useSeo";
+import axios from "axios";
 
 function LoginPage() {
+  useSeo({ title: "Sign In", description: "Sign in to your Crow personal growth dashboard." });
   const navigate = useNavigate();
   const [errorVal, setErrorVal] = useState<string | null>(null);
   const [isVerifyingGoogle, setIsVerifyingGoogle] = useState(false);
@@ -18,7 +21,8 @@ function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>();
 
-  const [showColdStartNotice, setShowColdStartNotice] = useState(false);
+  const [coldStartElapsed, setColdStartElapsed] = useState(false);
+  const showColdStartNotice = coldStartElapsed && (isSubmitting || isVerifyingGoogle);
 
   // 1. Server pre-warming on mount
   useEffect(() => {
@@ -27,15 +31,16 @@ function LoginPage() {
 
   // 2. Cold-start feedback timer
   useEffect(() => {
-    let timer: any;
-    if (isSubmitting || isVerifyingGoogle) {
-      timer = setTimeout(() => {
-        setShowColdStartNotice(true);
-      }, 3000);
-    } else {
-      setShowColdStartNotice(false);
+    if (!isSubmitting && !isVerifyingGoogle) {
+      return;
     }
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      setColdStartElapsed(true);
+    }, 3000);
+    return () => {
+      clearTimeout(timer);
+      setColdStartElapsed(false);
+    };
   }, [isSubmitting, isVerifyingGoogle]);
 
   const onSubmit = async (data: LoginFormData) => {
@@ -44,22 +49,40 @@ function LoginPage() {
       const response = await login(data);
       saveTokens(response.accessToken, response.refreshToken);
       navigate("/");
-    } catch (error: any) {
-      const message = error?.response?.data?.message || "Invalid email or password. Please try again.";
+    } catch (error: unknown) {
+      let message = "Invalid email or password. Please try again.";
+      if (axios.isAxiosError(error) && error.response?.data?.message) {
+        message = error.response.data.message;
+      }
       setErrorVal(message);
     }
   };
 
-  const handleGoogleSuccess = async (credentialResponse: any) => {
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
     setErrorVal(null);
+    if (!credentialResponse?.credential) {
+      setErrorVal("Google did not return a valid credential. Please try again.");
+      return;
+    }
+
     setIsVerifyingGoogle(true);
     try {
       const response = await googleLogin(credentialResponse.credential);
+      if (!response?.accessToken || !response?.refreshToken) {
+        setErrorVal("Authentication response was incomplete. Please try again.");
+        return;
+      }
       saveTokens(response.accessToken, response.refreshToken);
       navigate("/");
-    } catch (error: any) {
-      console.error("Google authentication failed:", error);
-      const message = error?.response?.data?.message || "Google authentication failed on the server. Please try again.";
+    } catch (error: unknown) {
+      let message = "Google authentication failed on the server. Please try again.";
+      if (axios.isAxiosError(error)) {
+        if (error.response?.data?.message) {
+          message = error.response.data.message;
+        } else if (error.request) {
+          message = "Cannot reach the authentication server. Please check your connection and try again.";
+        }
+      }
       setErrorVal(message);
     } finally {
       setIsVerifyingGoogle(false);
@@ -78,7 +101,7 @@ function LoginPage() {
         </div>
 
         {errorVal && (
-          <div style={{
+          <div role="alert" style={{
             padding: "10px 14px",
             backgroundColor: "rgba(239, 68, 68, 0.08)",
             border: "1px solid rgba(239, 68, 68, 0.2)",

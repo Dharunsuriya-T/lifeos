@@ -1,5 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import type { Task, TaskPriority, TaskStatus, Goal, Project, RoadmapNode } from "../types/lifeOs";
+import { toIsoTimestamp } from "../utils/dateUtils";
+import { useFeedback } from "../hooks/useFeedback";
 
 interface Props {
   tasks: Task[];
@@ -11,9 +13,14 @@ interface Props {
 }
 
 export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, deleteTask }: Props) {
+  const { showConfirm } = useFeedback();
   const [showModal, setShowModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [formTab, setFormTab] = useState<"basic" | "advanced">("basic");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState<"ALL" | TaskPriority>("ALL");
+  const [lifeAreaFilter, setLifeAreaFilter] = useState<string>("ALL");
+  const [titleError, setTitleError] = useState("");
 
   // Form states
   const [title, setTitle] = useState("");
@@ -75,9 +82,19 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
     setCategoryError("");
   };
 
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showModal]);
+
   const handleOpenAdd = () => {
     setEditingTask(null);
     setTitle("");
+    setTitleError("");
     setDescription("");
     setPriority("MEDIUM");
     setStatus("TODO");
@@ -98,6 +115,7 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
   const handleOpenEdit = (task: Task) => {
     setEditingTask(task);
     setTitle(task.title);
+    setTitleError("");
     setDescription(task.description || "");
     setPriority(task.priority);
     setStatus(task.status);
@@ -116,7 +134,11 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
   };
 
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setFormTab("basic");
+      setTitleError("Please enter a task title.");
+      return;
+    }
 
     const taskData: Task = {
       id: editingTask?.id || crypto.randomUUID(),
@@ -124,7 +146,7 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
       description,
       priority,
       status,
-      dueDate: dueDate ? `${dueDate}T${dueTime || "12:00"}:00` : undefined,
+      dueDate: dueDate ? toIsoTimestamp(`${dueDate}T${dueTime || "12:00"}:00`) : undefined,
       isRecurring,
       recurrencePattern: isRecurring ? recurrencePattern : undefined,
       estimatedTime,
@@ -148,7 +170,14 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
   };
 
   const filterTasks = (colStatus: TaskStatus) => {
-    return tasks.filter((t) => t.status === colStatus);
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (t.status !== colStatus) return false;
+      if (priorityFilter !== "ALL" && t.priority !== priorityFilter) return false;
+      if (lifeAreaFilter !== "ALL" && (t.lifeArea || "Personal Development") !== lifeAreaFilter) return false;
+      if (q && !t.title.toLowerCase().includes(q) && !(t.description || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
   };
 
   const columns: { label: string; status: TaskStatus; style: React.CSSProperties }[] = [
@@ -174,9 +203,60 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
           <h1>Execution Layer (Tasks)</h1>
           <p>Execute daily priorities, schedule subtasks, track time metrics, and resolve goal steps.</p>
         </div>
-        <button className="btn btn-primary" onClick={handleOpenAdd}>
+        <button type="button" className="btn btn-primary" onClick={handleOpenAdd}>
           + Create Task
         </button>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+        <input
+          type="text"
+          className="input"
+          placeholder="Search tasks by title or description..."
+          aria-label="Search tasks"
+          style={{ flex: "1 1 220px", maxWidth: "360px", padding: "8px 12px", fontSize: "13px" }}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+        <select
+          className="select"
+          aria-label="Filter by priority"
+          style={{ width: "auto", minWidth: "130px", padding: "8px 12px", fontSize: "13px" }}
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value as "ALL" | TaskPriority)}
+        >
+          <option value="ALL">All Priorities</option>
+          <option value="HIGH">High Priority</option>
+          <option value="MEDIUM">Medium Priority</option>
+          <option value="LOW">Low Priority</option>
+        </select>
+        <select
+          className="select"
+          aria-label="Filter by life area"
+          style={{ width: "auto", minWidth: "150px", padding: "8px 12px", fontSize: "13px" }}
+          value={lifeAreaFilter}
+          onChange={(e) => setLifeAreaFilter(e.target.value)}
+        >
+          <option value="ALL">All Areas</option>
+          {lifeAreas.map((area) => (
+            <option key={area} value={area}>{area}</option>
+          ))}
+        </select>
+        {(searchQuery || priorityFilter !== "ALL" || lifeAreaFilter !== "ALL") && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: "8px 12px", fontSize: "12px" }}
+            onClick={() => {
+              setSearchQuery("");
+              setPriorityFilter("ALL");
+              setLifeAreaFilter("ALL");
+            }}
+          >
+            Clear Filters
+          </button>
+        )}
       </div>
 
       {/* Kanban Board */}
@@ -197,40 +277,57 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
               ) : (
                 colTasks.map((task) => (
                   <div key={task.id} className="card" style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                       <span className="tag" style={{ fontSize: "9px", padding: "2px 6px" }}>{task.lifeArea}</span>
-                      <div style={{ display: "flex", gap: "4px" }}>
-                        {col.status !== "TODO" && (
+                      
+                      {/* Explicit Status Controls */}
+                      <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+                        {task.status !== "TODO" && (
                           <button
-                            title="Move Back"
-                            style={{ border: "none", background: "none", cursor: "pointer", fontSize: "14px" }}
+                            className="btn btn-secondary"
+                            style={{ padding: "2px 6px", fontSize: "10px", fontWeight: "600" }}
                             onClick={() => moveTask(task, "TODO")}
+                            title="Set status to To Do"
                           >
-                            ←
+                            To Do
                           </button>
                         )}
                         <button
-                          title="Complete Task"
-                          style={{ border: "none", background: "none", cursor: "pointer", fontSize: "14px" }}
-                          onClick={() => moveTask(task, "DONE")}
+                          className={`btn ${task.status === "IN_PROGRESS" ? "btn-primary" : "btn-secondary"}`}
+                          style={{ padding: "2px 8px", fontSize: "10px", fontWeight: "600" }}
+                          onClick={() => moveTask(task, "IN_PROGRESS")}
+                          title="Set status to In Progress"
                         >
-                          →
+                          {task.status === "IN_PROGRESS" ? "✓ In Progress" : "In Progress"}
+                        </button>
+                        <button
+                          className={`btn ${task.status === "DONE" ? "btn-primary" : "btn-secondary"}`}
+                          style={{
+                            padding: "2px 8px",
+                            fontSize: "10px",
+                            fontWeight: "600",
+                            backgroundColor: task.status === "DONE" ? "var(--success)" : undefined,
+                            borderColor: task.status === "DONE" ? "var(--success)" : undefined,
+                            color: task.status === "DONE" ? "#fff" : undefined,
+                          }}
+                          onClick={() => moveTask(task, "DONE")}
+                          title="Set status to Completed"
+                        >
+                          {task.status === "DONE" ? "✓ Completed" : "Completed"}
                         </button>
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <input
-                        type="checkbox"
-                        checked={task.status === "DONE"}
-                        onChange={(e) => {
-                          const newStatus: TaskStatus = e.target.checked ? "DONE" : "TODO";
-                          moveTask(task, newStatus);
-                        }}
-                        style={{ cursor: "pointer", width: "16px", height: "16px", flexShrink: 0 }}
-                      />
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px" }}>
                       <h4
-                        style={{ fontSize: "15px", margin: 0, cursor: "pointer", textDecoration: task.status === "DONE" ? "line-through" : "none", flexGrow: 1 }}
+                        style={{
+                          fontSize: "15px",
+                          margin: 0,
+                          cursor: "pointer",
+                          textDecoration: task.status === "DONE" ? "line-through" : "none",
+                          color: task.status === "DONE" ? "var(--text-muted)" : "var(--text)",
+                          flexGrow: 1,
+                        }}
                         onClick={() => handleOpenEdit(task)}
                       >
                         {task.title}
@@ -255,7 +352,12 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
                       <button className="btn btn-secondary" style={{ padding: "4px 8px", fontSize: "11px" }} onClick={() => handleOpenEdit(task)}>
                         Details
                       </button>
-                      <button className="btn btn-danger" style={{ padding: "4px 8px", fontSize: "11px", background: "transparent", color: "var(--danger)" }} onClick={() => deleteTask("tasks", task.id)}>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        style={{ padding: "4px 8px", fontSize: "11px", background: "transparent", color: "var(--danger)" }}
+                        onClick={() => showConfirm(`Delete task "${task.title}"?`, () => deleteTask("tasks", task.id))}
+                      >
                         Remove
                       </button>
                     </div>
@@ -318,7 +420,12 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
                   <button className="btn btn-secondary" style={{ padding: "4px 8px", fontSize: "11px" }} onClick={() => handleOpenEdit(task)}>
                     Details
                   </button>
-                  <button className="btn btn-danger" style={{ padding: "4px 8px", fontSize: "11px", background: "transparent", color: "var(--danger)" }} onClick={() => deleteTask("tasks", task.id)}>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{ padding: "4px 8px", fontSize: "11px", background: "transparent", color: "var(--danger)" }}
+                    onClick={() => showConfirm(`Delete task "${task.title}"?`, () => deleteTask("tasks", task.id))}
+                  >
                     Remove
                   </button>
                 </div>
@@ -330,11 +437,24 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
 
       {/* Add/Edit Modal */}
       {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-content" style={{ width: "550px" }}>
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingTask ? "Edit Task" : "Create Task"}
+            style={{ width: "550px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <h2>{editingTask ? "Edit Task" : "Create Task"}</h2>
-              <button className="btn btn-secondary" style={{ padding: "4px 8px" }} onClick={() => setShowModal(false)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label="Close"
+                style={{ padding: "4px 8px" }}
+                onClick={() => setShowModal(false)}
+              >
                 ✕
               </button>
             </div>
@@ -379,14 +499,20 @@ export function TasksTab({ tasks, goals, projects, roadmapNodes, saveTask, delet
               {formTab === "basic" ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <label style={{ fontSize: "13px", fontWeight: "600" }}>Task Title</label>
+                    <label style={{ fontSize: "13px", fontWeight: "600" }}>Task Title *</label>
                     <input
                       type="text"
                       className="input"
                       placeholder="e.g. Implement JWT Filters"
                       value={title}
-                      onChange={(e) => setTitle(e.target.value)}
+                      onChange={(e) => {
+                        setTitle(e.target.value);
+                        if (titleError) setTitleError("");
+                      }}
                     />
+                    {titleError && (
+                      <span style={{ fontSize: "12px", color: "var(--danger)", fontWeight: "600" }}>{titleError}</span>
+                    )}
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>

@@ -2,7 +2,7 @@ package com.lifeos.backend.sync.dto;
 
 import com.lifeos.backend.project.ProjectStatus;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record ProjectDto(
@@ -11,7 +11,7 @@ public record ProjectDto(
     String title,
     String description,
     ProjectStatus status,
-    LocalDateTime deadline,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant deadline,
+    Instant createdAt,
+    Instant updatedAt
 ) {}
