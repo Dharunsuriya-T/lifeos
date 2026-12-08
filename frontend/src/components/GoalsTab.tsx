@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Goal, Roadmap, RoadmapNode, Task, Project, ProjectMilestone, Habit, Note } from "../types/lifeOs";
 import { calculateGoalProgress, getLocalDateStr, isValidDateStr } from "../utils/calculators";
 import { GoalWorkspace } from "./GoalWorkspace";
 import { useFeedback } from "../hooks/useFeedback";
+import { toIsoTimestamp } from "../utils/dateUtils";
 
 interface Props {
   goals: Goal[];
@@ -14,27 +15,22 @@ interface Props {
   notes: Note[];
   habits: Habit[];
   saveGoal: (goal: Goal) => void;
-  deleteGoal: (type: any, id: string) => void;
+  deleteGoal: (
+    type: "goals" | "roadmaps" | "tasks" | "projects" | "learningItems" | "notes" | "journals" | "habits",
+    id: string
+  ) => void;
   saveTask: (task: Task) => void;
   saveRoadmap: (roadmap: Roadmap, nodes: RoadmapNode[]) => void;
   saveHabit: (habit: Habit) => void;
   saveNote: (note: Note) => void;
 }
 
-export const getGoalStructure = (goal: Goal): "SIMPLE" | "CHECKLIST" | "HIERARCHICAL" | "ROADMAP" => {
-  if (goal.description?.includes("[Structure: SIMPLE]")) return "SIMPLE";
-  if (goal.description?.includes("[Structure: CHECKLIST]")) return "CHECKLIST";
-  if (goal.description?.includes("[Structure: HIERARCHICAL]")) return "HIERARCHICAL";
-  if (goal.description?.includes("[Structure: ROADMAP]")) return "ROADMAP";
-  return "SIMPLE";
-};
-
-export const getCleanDescription = (goal: Goal): string => {
+const getCleanDescription = (goal: Goal): string => {
   if (!goal.description) return "";
   return goal.description.replace(/\[Structure: (SIMPLE|CHECKLIST|HIERARCHICAL|ROADMAP)\]\s*/, "");
 };
 
-export const getRemainingDays = (targetDate?: string) => {
+const getRemainingDays = (targetDate?: string) => {
   if (!targetDate) return null;
   const target = new Date(targetDate);
   const today = new Date();
@@ -44,7 +40,7 @@ export const getRemainingDays = (targetDate?: string) => {
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 };
 
-export const getAllocatedDays = (createdAt?: string, targetDate?: string) => {
+const getAllocatedDays = (createdAt?: string, targetDate?: string) => {
   if (!targetDate) return null;
   const start = createdAt ? new Date(createdAt) : new Date();
   const target = new Date(targetDate);
@@ -64,8 +60,6 @@ export function GoalsTab({
   roadmaps,
   roadmapNodes,
   tasks,
-  projects: _projects,
-  projectMilestones: _projectMilestones,
   notes,
   habits,
   saveGoal,
@@ -83,9 +77,19 @@ export function GoalsTab({
 
   // Form states
   const [title, setTitle] = useState("");
+  const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
   const [progressPercentage, setProgressPercentage] = useState(0);
   const [targetDate, setTargetDate] = useState("");
+
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showModal]);
 
 
 
@@ -98,6 +102,7 @@ export function GoalsTab({
   const handleOpenAdd = () => {
     setEditingGoal(null);
     setTitle("");
+    setTitleError("");
     setDescription("");
     setProgressPercentage(0);
     setTargetDate("");
@@ -110,6 +115,7 @@ export function GoalsTab({
   const handleOpenEdit = (goal: Goal) => {
     setEditingGoal(goal);
     setTitle(goal.title);
+    setTitleError("");
     setDescription(getCleanDescription(goal));
     setProgressPercentage(goal.progressPercentage);
     setTargetDate(goal.targetDate ? goal.targetDate.split("T")[0] : "");
@@ -119,7 +125,10 @@ export function GoalsTab({
 
 
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setTitleError("Please enter a goal title.");
+      return;
+    }
 
     if (targetDate && !isValidDateStr(targetDate)) {
       showToast("Please enter a valid target date with a 4-digit year.", "error");
@@ -138,7 +147,7 @@ export function GoalsTab({
       priority: editingGoal?.priority || "MEDIUM",
       status: editingGoal?.status || "NOT_STARTED",
       progressPercentage: editingGoal ? progressPercentage : 0,
-      targetDate: targetDate ? `${targetDate}T23:59:59` : undefined,
+      targetDate: targetDate ? toIsoTimestamp(targetDate, "23:59:59") : undefined,
       lifeArea: editingGoal?.lifeArea || "General",
       motivation: editingGoal?.motivation || "",
       createdAt: editingGoal?.createdAt,
@@ -295,27 +304,45 @@ export function GoalsTab({
 
       {/* Add/Edit Modal */}
       {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingGoal ? "Edit Goal" : "New Goal"}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <h2>{editingGoal ? "Edit Goal" : "New Goal"}</h2>
-              <button className="btn btn-secondary" style={{ padding: "4px 8px" }} onClick={() => setShowModal(false)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label="Close"
+                style={{ padding: "4px 8px" }}
+                onClick={() => setShowModal(false)}
+              >
                 ✕
               </button>
             </div>
             <div className="modal-body">
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <label style={{ fontSize: "13px", fontWeight: "600" }}>Goal Title</label>
+                <label style={{ fontSize: "13px", fontWeight: "600" }}>Goal Title *</label>
                 <input
                   type="text"
                   className="input"
                   placeholder="e.g. Become Backend Developer"
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (titleError) setTitleError("");
+                  }}
                 />
+                {titleError && (
+                  <span style={{ fontSize: "12px", color: "var(--danger)", fontWeight: "600" }}>{titleError}</span>
+                )}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "12px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <label style={{ fontSize: "13px", fontWeight: "600" }}>Description</label>
                 <textarea
                   className="textarea"
@@ -326,7 +353,7 @@ export function GoalsTab({
                 />
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "12px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <label style={{ fontSize: "13px", fontWeight: "600" }}>Target Date / Deadline</label>
                 <input
                   type="date"
@@ -337,10 +364,10 @@ export function GoalsTab({
               </div>
             </div>
             <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowModal(false)}>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" onClick={handleSave}>
+              <button type="button" className="btn btn-primary" onClick={handleSave}>
                 Save Goal
               </button>
             </div>

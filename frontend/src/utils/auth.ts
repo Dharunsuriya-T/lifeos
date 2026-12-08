@@ -40,7 +40,8 @@ export const clearSessionAndUserData = () => {
     "lifeos_custom_categories",
     "lifeos_notifications",
     "active_manual_timetable_id",
-    "lifeos_timetable_assignments"
+    "lifeos_timetable_assignments",
+    "lifeos_deleted_entities"
   ];
   keysToRemove.forEach(key => localStorage.removeItem(key));
 };

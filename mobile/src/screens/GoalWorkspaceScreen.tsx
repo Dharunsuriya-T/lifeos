@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal,
 import Svg, { Line, Path } from 'react-native-svg';
 import type { Goal, Roadmap, RoadmapNode, Task, Note } from '../types/lifeOs';
 import { useTheme } from '../hooks/ThemeContext';
+import { generateUuid } from '../utils/uuid';
+import { toIsoTimestamp, toDateInputValue } from '../utils/dateUtils';
 
 interface Props {
   route: any;
@@ -156,7 +158,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
       return;
     }
 
-    const newRoadmapId = 'roadmap_' + Math.random().toString(36).substr(2, 9);
+    const newRoadmapId = generateUuid();
     const roadmapData: Roadmap = {
       id: newRoadmapId,
       title: newRoadmapTitle.trim(),
@@ -170,7 +172,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
 
     const initialNodes: RoadmapNode[] = [
       {
-        id: 'node_' + Math.random().toString(36).substr(2, 9),
+        id: generateUuid(),
         roadmapId: newRoadmapId,
         title: 'Foundations Step',
         description: 'Define scope, collect resources, and outline targets.',
@@ -192,7 +194,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
   };
 
   const handleImportTemplate = (tpl: typeof MARKETPLACE_TEMPLATES[0]) => {
-    const newRoadmapId = 'roadmap_' + Math.random().toString(36).substr(2, 9);
+    const newRoadmapId = generateUuid();
     const roadmapData: Roadmap = {
       id: newRoadmapId,
       title: tpl.title,
@@ -205,7 +207,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
     };
 
     const nodesDataList = tpl.nodes.map((n: any, idx: number) => ({
-      id: 'node_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       roadmapId: newRoadmapId,
       title: n.title,
       description: n.description,
@@ -243,7 +245,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
     if (!stepTitle.trim() || !activeRoadmap) return;
 
     const newNode: RoadmapNode = {
-      id: 'node_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       roadmapId: activeRoadmap.id,
       title: stepTitle.trim(),
       description: stepDesc.trim(),
@@ -270,7 +272,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
     setEditStepTitle(selectedNode.title);
     setEditStepDesc(selectedNode.description || '');
     setEditStepResources(selectedNode.resources || '');
-    setEditStepDeadline(selectedNode.deadline || '');
+    setEditStepDeadline(toDateInputValue(selectedNode.deadline));
     setEditStepStatus(selectedNode.status);
     setEditStepVisible(true);
   };
@@ -289,7 +291,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
       title: editStepTitle.trim(),
       description: editStepDesc.trim(),
       resources: editStepResources.trim(),
-      deadline: editStepDeadline.trim() || undefined,
+      deadline: editStepDeadline.trim() ? toIsoTimestamp(editStepDeadline.trim(), '23:59:59') : undefined,
       status: editStepStatus,
       updatedAt: new Date().toISOString(),
     };
@@ -320,7 +322,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
     if (!taskTitle.trim() || !selectedNodeId) return;
 
     const newTask: Task = {
-      id: 'task_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       goalId,
       roadmapNodeId: selectedNodeId,
       title: taskTitle.trim(),
@@ -344,7 +346,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
     if (!noteTitle.trim() || !selectedNodeId) return;
 
     const newNote: Note = {
-      id: 'note_' + Math.random().toString(36).substr(2, 9),
+      id: generateUuid(),
       goalId,
       roadmapNodeId: selectedNodeId,
       title: noteTitle.trim(),
@@ -785,7 +787,7 @@ export default function GoalWorkspaceScreen({ route, navigation, sync }: Props) 
                               gap: 8
                             }}
                             onPress={() => {
-                              const subId = 'rm_' + Math.random().toString(36).substr(2, 9);
+                              const subId = generateUuid();
                               saveRoadmap({
                                 id: subId,
                                 goalId: goal.id,

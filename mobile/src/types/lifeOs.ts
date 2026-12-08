@@ -232,6 +232,30 @@ export interface TimetableAssignment {
   updatedAt?: string;
 }
 
+export type SyncEntityType =
+  | 'GOAL'
+  | 'ROADMAP'
+  | 'ROADMAP_NODE'
+  | 'PROJECT'
+  | 'PROJECT_MILESTONE'
+  | 'LEARNING_ITEM'
+  | 'TASK'
+  | 'NOTE'
+  | 'JOURNAL'
+  | 'HABIT'
+  | 'HABIT_LOG'
+  | 'TIMETABLE'
+  | 'TIMETABLE_ACTIVITY'
+  | 'WEEKLY_SCHEDULE'
+  | 'TIMETABLE_OVERRIDE'
+  | 'TIMETABLE_ASSIGNMENT';
+
+export interface SyncDeletion {
+  entityType: SyncEntityType;
+  entityId: string;
+  deletedAt: string;
+}
+
 export interface SyncRequest {
   lastSyncTime?: string;
   goals: Goal[];
@@ -250,6 +274,7 @@ export interface SyncRequest {
   weeklySchedules: WeeklySchedule[];
   timetableOverrides: TimetableOverride[];
   timetableAssignments: TimetableAssignment[];
+  deletions?: SyncDeletion[];
 }
 
 export interface SyncResponse {
@@ -270,6 +295,7 @@ export interface SyncResponse {
   weeklySchedules: WeeklySchedule[];
   timetableOverrides: TimetableOverride[];
   timetableAssignments: TimetableAssignment[];
+  deletions?: SyncDeletion[];
 }
 
 export interface DashboardData {

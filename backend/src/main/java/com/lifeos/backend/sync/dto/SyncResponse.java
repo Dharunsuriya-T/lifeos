@@ -1,10 +1,10 @@
 package com.lifeos.backend.sync.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 public record SyncResponse(
-    LocalDateTime syncTime,
+    Instant syncTime,
     List<GoalDto> goals,
     List<RoadmapDto> roadmaps,
     List<RoadmapNodeDto> roadmapNodes,
@@ -20,5 +20,6 @@ public record SyncResponse(
     List<TimetableActivityDto> timetableActivities,
     List<WeeklyScheduleDto> weeklySchedules,
     List<TimetableOverrideDto> timetableOverrides,
-    List<TimetableAssignmentDto> timetableAssignments
+    List<TimetableAssignmentDto> timetableAssignments,
+    List<SyncDeletionDto> deletions
 ) {}

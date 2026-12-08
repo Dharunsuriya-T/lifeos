@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Switch } from 'react-native';
 import type { Journal } from '../types/lifeOs';
 import { useTheme } from '../hooks/ThemeContext';
+import { generateUuid } from '../utils/uuid';
 
 interface Props {
   sync: any;
@@ -110,7 +111,7 @@ export default function JournalScreen({ sync }: Props) {
     }
 
     const journalData: Journal = {
-      id: editingJournal?.id || 'journal_' + Math.random().toString(36).substr(2, 9),
+      id: editingJournal?.id || generateUuid(),
       entryDate: entryDate.trim(),
       title: title.trim() || undefined,
       wins: wins.trim(),

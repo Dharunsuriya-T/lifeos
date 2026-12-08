@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import type { Journal } from "../types/lifeOs";
 import { useFeedback } from "../hooks/useFeedback";
 import { getLocalDateStr, isValidDateStr } from "../utils/calculators";
@@ -10,7 +10,7 @@ interface Props {
 }
 
 export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
-  const { showToast } = useFeedback();
+  const { showToast, showConfirm } = useFeedback();
   const [selectedJournalId, setSelectedJournalId] = useState<string | null>(null);
   
   // View states
@@ -36,8 +36,6 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
   const [mood, setMood] = useState("3"); // 1-5
   const [energyLevel, setEnergyLevel] = useState("3"); // 1-5
   const [tags, setTags] = useState("");
-
-  const activeJournal = journals.find((j) => j.id === selectedJournalId);
 
   // Extract all tags from journals
   const allTags = useMemo(() => {
@@ -82,11 +80,10 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
       .sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime());
   }, [journals, showArchived, searchQuery, selectedTag]);
 
-  useEffect(() => {
-    if (filteredJournals.length > 0 && !selectedJournalId && !isAdding && !isEditing) {
-      setSelectedJournalId(filteredJournals[0].id);
-    }
-  }, [filteredJournals, selectedJournalId, isAdding, isEditing]);
+  const effectiveSelectedJournalId =
+    selectedJournalId ?? (!isAdding && !isEditing && filteredJournals.length > 0 ? filteredJournals[0].id : null);
+
+  const activeJournal = journals.find((j) => j.id === effectiveSelectedJournalId);
 
   const handleStartAdd = () => {
     setEntryDate(getLocalDateStr());
@@ -159,7 +156,7 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
       isArchived: !j.isArchived,
       updatedAt: new Date().toISOString()
     });
-    if (selectedJournalId === j.id) {
+    if (effectiveSelectedJournalId === j.id) {
       setSelectedJournalId(null);
     }
   };
@@ -307,7 +304,7 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
             style={{ padding: "6px 12px", fontSize: "12px", backgroundColor: viewMode === "calendar" ? "var(--primary-light)" : "transparent" }}
             onClick={() => setViewMode("calendar")}
           >
-            Calendar view
+            Calendar View
           </button>
         </div>
 
@@ -385,7 +382,7 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
                 filteredJournals.map((j) => (
                   <button
                     key={j.id}
-                    className={`nav-item ${selectedJournalId === j.id && !isAdding && !isEditing ? "active" : ""}`}
+                    className={`nav-item ${effectiveSelectedJournalId === j.id && !isAdding && !isEditing ? "active" : ""}`}
                     onClick={() => {
                       setSelectedJournalId(j.id);
                       setIsAdding(false);
@@ -393,7 +390,7 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
                     }}
                     style={{
                       border: "1px solid var(--surface-border)",
-                      backgroundColor: selectedJournalId === j.id && !isAdding && !isEditing ? "var(--primary-light)" : "var(--surface)",
+                      backgroundColor: effectiveSelectedJournalId === j.id && !isAdding && !isEditing ? "var(--primary-light)" : "var(--surface)",
                       textAlign: "left"
                     }}
                   >
@@ -503,7 +500,7 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
         </div>
 
         {/* Right Column: View/Form */}
-        <div className="card" style={{ gridColumn: "span 2", minHeight: "500px", display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div className="card grid-span-2" style={{ minHeight: "500px", display: "flex", flexDirection: "column", gap: "20px" }}>
           {isAdding || isEditing ? (
             /* REFLECTION INPUT FORM */
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -615,7 +612,7 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
             /* REFLECTION DETAIL VIEWER */
             activeJournal ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
                   <div>
                     <h2 style={{ marginBottom: "4px" }}>{activeJournal.title || "Daily Reflection"}</h2>
                     <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -631,19 +628,22 @@ export function JournalTab({ journals, saveJournal, deleteJournal }: Props) {
                     </div>
                   </div>
                   
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <button className="btn btn-secondary" onClick={() => handleStartEdit(activeJournal)}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button type="button" className="btn btn-secondary" style={{ padding: "8px 12px", fontSize: "13px" }} onClick={() => handleStartEdit(activeJournal)}>
                       Edit
                     </button>
-                    <button className="btn btn-secondary" onClick={() => toggleArchiveStatus(activeJournal)}>
+                    <button type="button" className="btn btn-secondary" style={{ padding: "8px 12px", fontSize: "13px" }} onClick={() => toggleArchiveStatus(activeJournal)}>
                       {activeJournal.isArchived ? "Restore" : "Archive"}
                     </button>
                     <button
+                      type="button"
                       className="btn btn-danger"
-                      style={{ background: "transparent", color: "var(--danger)" }}
+                      style={{ background: "transparent", color: "var(--danger)", padding: "8px 12px", fontSize: "13px" }}
                       onClick={() => {
-                        deleteJournal("journals", activeJournal.id);
-                        setSelectedJournalId(null);
+                        showConfirm(`Delete journal entry "${activeJournal.title || activeJournal.entryDate}"?`, () => {
+                          deleteJournal("journals", activeJournal.id);
+                          setSelectedJournalId(null);
+                        });
                       }}
                     >
                       Delete Entry

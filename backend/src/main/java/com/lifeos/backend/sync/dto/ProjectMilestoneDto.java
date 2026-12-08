@@ -1,6 +1,6 @@
 package com.lifeos.backend.sync.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record ProjectMilestoneDto(
@@ -9,7 +9,7 @@ public record ProjectMilestoneDto(
     String title,
     String description,
     boolean isCompleted,
-    LocalDateTime dueDate,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant dueDate,
+    Instant createdAt,
+    Instant updatedAt
 ) {}

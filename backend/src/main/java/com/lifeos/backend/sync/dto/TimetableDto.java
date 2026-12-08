@@ -1,6 +1,6 @@
 package com.lifeos.backend.sync.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record TimetableDto(
@@ -10,6 +10,6 @@ public record TimetableDto(
     String color,
     String icon,
     boolean isArchived,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

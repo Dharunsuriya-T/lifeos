@@ -2,7 +2,7 @@ package com.lifeos.backend.sync.dto;
 
 import com.lifeos.backend.roadmap.RoadmapNodeStatus;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record RoadmapNodeDto(
@@ -14,8 +14,8 @@ public record RoadmapNodeDto(
     String resources,
     RoadmapNodeStatus status,
     int orderIndex,
-    LocalDateTime deadline,
+    Instant deadline,
     int progress,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

@@ -1,7 +1,28 @@
 import { useState, useMemo, useEffect } from "react";
-import type { Timetable, TimetableActivity, TimetableAssignment, Task, Journal } from "../types/lifeOs";
+import type {
+  Timetable,
+  TimetableActivity,
+  TimetableAssignment,
+  Task,
+  Journal,
+  WeeklySchedule,
+  TimetableOverride,
+} from "../types/lifeOs";
 import { useFeedback } from "../hooks/useFeedback";
 import { getLocalDateStr, getActiveScheduleProfile } from "../utils/calculators";
+
+interface FreeTimeTimelineBlock {
+  id: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  isFreeTime: true;
+  duration: string;
+  suggestion: string;
+  color: string;
+}
+
+type TimelineDisplayItem = (TimetableActivity & { isFreeTime: false }) | FreeTimeTimelineBlock;
 
 interface Props {
   timetables: Timetable[];
@@ -9,13 +30,16 @@ interface Props {
   timetableAssignments: TimetableAssignment[];
   saveTimetable: (timetable: Timetable, activities: TimetableActivity[]) => void;
   saveTimetableAssignment: (assignment: TimetableAssignment) => void;
-  deleteEntity: (type: any, id: string) => void;
+  deleteEntity: (
+    type: "goals" | "roadmaps" | "tasks" | "projects" | "learningItems" | "notes" | "journals" | "habits" | "horizonGoals" | "timetables" | "timetableOverrides" | "timetableAssignments",
+    id: string
+  ) => void;
   tasks: Task[];
   journals: Journal[];
-  weeklySchedules?: any[];
-  timetableOverrides?: any[];
-  saveWeeklySchedule?: any;
-  saveTimetableOverride?: any;
+  weeklySchedules?: WeeklySchedule[];
+  timetableOverrides?: TimetableOverride[];
+  saveWeeklySchedule?: (schedule: WeeklySchedule) => void;
+  saveTimetableOverride?: (override: TimetableOverride) => void;
 }
 
 const TIMETABLE_TEMPLATES = [
@@ -72,7 +96,7 @@ export function TimetableTab({
   const [showAddEventModal, setShowAddEventModal] = useState(false);
   const [isAdvancedCollapsed, setIsAdvancedCollapsed] = useState(true);
   const [showCreateCollectionModal, setShowCreateCollectionModal] = useState(false);
-  const [selectedEventDetails, setSelectedEventDetails] = useState<any | null>(null);
+  const [selectedEventDetails, setSelectedEventDetails] = useState<TimetableActivity | null>(null);
 
   // Form states
   const [formTitle, setFormTitle] = useState("");
@@ -135,16 +159,11 @@ export function TimetableTab({
     return () => clearInterval(timer);
   }, []);
 
-  // Set default routine selection
-  useEffect(() => {
-    if (timetables.length > 0 && !selectedTimetableId) {
-      setSelectedTimetableId(timetables[0].id);
-    }
-  }, [timetables, selectedTimetableId]);
+  const effectiveSelectedTimetableId = selectedTimetableId ?? (timetables.length > 0 ? timetables[0].id : null);
 
   const activeCollection = useMemo(() => {
-    return timetables.find(t => t.id === selectedTimetableId) || null;
-  }, [timetables, selectedTimetableId]);
+    return timetables.find(t => t.id === effectiveSelectedTimetableId) || null;
+  }, [timetables, effectiveSelectedTimetableId]);
 
   // Resolves currently active routine based on chronological assignment
   const resolvedActiveProfile = useMemo(() => {
@@ -181,7 +200,7 @@ export function TimetableTab({
 
   // Visual layout for today, injecting free time blocks
   const todayTimelineWithGaps = useMemo(() => {
-    const listWithGaps: any[] = [];
+    const listWithGaps: TimelineDisplayItem[] = [];
     let lastMinutes = timeToMinutes("06:00");
 
     todayRawList.forEach((act) => {
@@ -248,8 +267,8 @@ export function TimetableTab({
 
   // Resolve current happening & next up activity
   const { currentEvent, nextEvent, minutesRemaining } = useMemo(() => {
-    let current: any = null;
-    let next: any = null;
+    let current: TimetableActivity | null = null;
+    let next: TimetableActivity | null = null;
     let remaining = 0;
 
     todayRawList.forEach((act) => {
@@ -264,16 +283,20 @@ export function TimetableTab({
       }
     });
 
-    return { currentEvent: current, nextEvent: next, minutesRemaining: remaining };
+    return {
+      currentEvent: current as TimetableActivity | null,
+      nextEvent: next as TimetableActivity | null,
+      minutesRemaining: remaining,
+    };
   }, [todayRawList, currentTimeMins]);
 
   // Routine designer activities (single-day, ignores weekday filter)
   const routineDesignerActivities = useMemo(() => {
-    if (!selectedTimetableId) return [];
+    if (!effectiveSelectedTimetableId) return [];
     return timetableActivities
-      .filter((act) => act.timetableId === selectedTimetableId)
+      .filter((act) => act.timetableId === effectiveSelectedTimetableId)
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  }, [timetableActivities, selectedTimetableId]);
+  }, [timetableActivities, effectiveSelectedTimetableId]);
 
   const { totalPlannedMins, remainingFreeMins } = useMemo(() => {
     let total = 0;
@@ -294,55 +317,104 @@ export function TimetableTab({
   const plannedHoursStr = (totalPlannedMins / 60).toFixed(1);
   const freeHoursStr = (remainingFreeMins / 60).toFixed(1);
 
-  const handleSaveEvent = () => {
-    if (!selectedTimetableId || !formTitle.trim() || !formStartTime || !formEndTime) {
-      showToast("Please complete the required Title, Start and End fields.", "error");
+  const [isSaving, setIsSaving] = useState(false);
+  const [eventFormError, setEventFormError] = useState("");
+  const [collectionFormError, setCollectionFormError] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (showAddEventModal) {
+        setShowAddEventModal(false);
+        setIsAdvancedCollapsed(true);
+        setEventFormError("");
+      } else if (showCreateCollectionModal) {
+        setShowCreateCollectionModal(false);
+        setCollectionFormError("");
+      } else if (selectedEventDetails) {
+        setSelectedEventDetails(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showAddEventModal, showCreateCollectionModal, selectedEventDetails]);
+
+  const handleSaveEvent = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setEventFormError("");
+
+    if (!effectiveSelectedTimetableId || !formTitle.trim() || !formStartTime || !formEndTime) {
+      const msg = "Please complete the required Title, Start, and End fields.";
+      setEventFormError(msg);
+      showToast(msg, "error");
       return;
     }
 
     const startVal = timeToMinutes(formStartTime);
     const endVal = timeToMinutes(formEndTime);
     if (endVal <= startVal) {
-      showToast("End Time must be strictly after Start Time.", "error");
+      const msg = "End Time must be strictly after Start Time.";
+      setEventFormError(msg);
+      showToast(msg, "error");
       return;
     }
 
-    const targetId = editingActivity ? editingActivity.id : crypto.randomUUID();
-
-    const newAct: TimetableActivity = {
-      id: targetId,
-      timetableId: selectedTimetableId,
-      dayOfWeek: 1, // Defaulting to 1 for daily routine patterns
-      title: formTitle.trim(),
-      startTime: formStartTime,
-      endTime: formEndTime,
-      location: formLocation.trim() || undefined,
-      notes: formNotes.trim() || undefined,
-      color: formColor,
-      reminderOffset: formReminder || undefined,
-    };
-
-    const routineActs = timetableActivities.filter((act) => act.timetableId === selectedTimetableId && act.id !== targetId);
-    
-    // Sort & add
-    const updatedRoutineActs = [...routineActs, newAct].sort((a, b) => a.startTime.localeCompare(b.startTime));
-
-    if (activeCollection) {
-      saveTimetable(activeCollection, updatedRoutineActs);
-      showToast(editingActivity ? "Routine event slot updated successfully" : "Routine event slot added successfully", "success");
+    const conflictingSlot = timetableActivities.find((act) => {
+      if (act.timetableId !== effectiveSelectedTimetableId) return false;
+      if (editingActivity && act.id === editingActivity.id) return false;
+      const otherStart = timeToMinutes(act.startTime);
+      const otherEnd = timeToMinutes(act.endTime);
+      return startVal < otherEnd && endVal > otherStart;
+    });
+    if (conflictingSlot) {
+      const msg = `Time slot overlaps with "${conflictingSlot.title}" (${conflictingSlot.startTime} - ${conflictingSlot.endTime}).`;
+      setEventFormError(msg);
+      showToast(msg, "error");
+      return;
     }
 
-    setShowAddEventModal(false);
-    setFormTitle("");
-    setFormLocation("");
-    setFormNotes("");
-    setIsAdvancedCollapsed(true);
-    setEditingActivity(null);
+    setIsSaving(true);
+    try {
+      const targetId = editingActivity ? editingActivity.id : crypto.randomUUID();
+
+      const newAct: TimetableActivity = {
+        id: targetId,
+        timetableId: effectiveSelectedTimetableId,
+        dayOfWeek: 1, // Defaulting to 1 for daily routine patterns
+        title: formTitle.trim(),
+        startTime: formStartTime,
+        endTime: formEndTime,
+        location: formLocation.trim() || undefined,
+        notes: formNotes.trim() || undefined,
+        color: formColor,
+        reminderOffset: formReminder || undefined,
+      };
+
+      const routineActs = timetableActivities.filter((act) => act.timetableId === effectiveSelectedTimetableId && act.id !== targetId);
+      const updatedRoutineActs = [...routineActs, newAct].sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+      if (activeCollection) {
+        saveTimetable(activeCollection, updatedRoutineActs);
+        showToast(editingActivity ? "Routine event slot updated successfully" : "Routine event slot added successfully", "success");
+      }
+
+      setShowAddEventModal(false);
+      setFormTitle("");
+      setFormLocation("");
+      setFormNotes("");
+      setIsAdvancedCollapsed(true);
+      setEditingActivity(null);
+    } catch (err: unknown) {
+      console.error("Save event failed:", err);
+      showToast("Failed to save event slot. Please try again.", "error");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDeleteEvent = (id: string) => {
     if (!activeCollection) return;
-    const remaining = timetableActivities.filter((act) => act.timetableId === selectedTimetableId && act.id !== id);
+    const remaining = timetableActivities.filter((act) => act.timetableId === effectiveSelectedTimetableId && act.id !== id);
     saveTimetable(activeCollection, remaining);
     setSelectedEventDetails(null);
     showToast("Routine slot deleted", "success");
@@ -371,7 +443,13 @@ export function TimetableTab({
   };
 
   const handleSaveCollection = () => {
-    if (!collectionName.trim()) return;
+    if (!collectionName.trim()) {
+      const msg = "Please enter a routine workspace name.";
+      setCollectionFormError(msg);
+      showToast(msg, "error");
+      return;
+    }
+    setCollectionFormError("");
     const targetId = crypto.randomUUID();
     const collectionData: Timetable = {
       id: targetId,
@@ -390,7 +468,7 @@ export function TimetableTab({
   };
 
   const handleCreateAssignment = () => {
-    if (!selectedTimetableId) {
+    if (!effectiveSelectedTimetableId) {
       showToast("Please select a routine to assign first", "error");
       return;
     }
@@ -427,7 +505,7 @@ export function TimetableTab({
 
     const newAssignment: TimetableAssignment = {
       id: crypto.randomUUID(),
-      timetableId: selectedTimetableId,
+      timetableId: effectiveSelectedTimetableId,
       startDate,
       endDate,
     };
@@ -461,7 +539,7 @@ export function TimetableTab({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       {/* Brand Header & Navigation tabs */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderBottom: "1px solid var(--surface-border)", paddingBottom: "1px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderBottom: "1px solid var(--surface-border)", paddingBottom: "1px", flexWrap: "wrap", gap: "12px" }}>
         <div style={{ textAlign: "left", paddingBottom: "12px" }}>
           <h1 style={{ fontSize: "24px", fontWeight: "800", letterSpacing: "-0.5px", margin: 0 }}>Routine Planner</h1>
           <p style={{ color: "var(--text-muted)", fontSize: "13px", margin: "4px 0 0" }}>Manage daily routines and schedule transitions effortlessly.</p>
@@ -493,7 +571,7 @@ export function TimetableTab({
 
       {/* 1. Today Landing Screen */}
       {activeTab === "today" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "28px", alignItems: "start" }}>
+        <div className="two-col-split">
           {/* Left Column: Happenings, Up Next, and Quick Switch */}
           <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             {/* Active Collection Status */}
@@ -555,38 +633,55 @@ export function TimetableTab({
             {/* Quick Switch Routine */}
             <div className="card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "10px" }}>
               <h3 style={{ margin: 0, fontSize: "14px", fontWeight: "700" }}>Quick Switch Routine</h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                {timetables.slice(0, 4).map((t) => {
-                  const isActive = resolvedActiveProfile?.id === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      className={`btn ${isActive ? "btn-primary" : "btn-secondary"}`}
-                      style={{ width: "100%", justifyContent: "flex-start", padding: "8px 12px", fontSize: "12px" }}
-                      onClick={() => {
-                        setSelectedTimetableId(t.id);
-                        const newAssignment: TimetableAssignment = {
-                          id: crypto.randomUUID(),
-                          timetableId: t.id,
-                          startDate: todayDateStr,
-                          endDate: undefined
-                        };
-                        saveTimetableAssignment(newAssignment);
-                        showToast(`Activated routine "${t.name}" indefinitely`, "success");
-                      }}
-                    >
-                      <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", backgroundColor: t.color || "var(--primary)", marginRight: "8px" }} />
-                      {t.name} {isActive && " (Active)"}
-                    </button>
-                  );
-                })}
-              </div>
+              {timetables.length === 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <p style={{ margin: 0, fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.4" }}>
+                    No routines created yet. Create or import a routine template to activate it here.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ width: "100%", padding: "8px 12px", fontSize: "12px" }}
+                    onClick={() => setActiveTab("collections")}
+                  >
+                    Go to My Routines
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  {timetables.slice(0, 4).map((t) => {
+                    const isActive = resolvedActiveProfile?.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`btn ${isActive ? "btn-primary" : "btn-secondary"}`}
+                        style={{ width: "100%", justifyContent: "flex-start", padding: "8px 12px", fontSize: "12px" }}
+                        onClick={() => {
+                          setSelectedTimetableId(t.id);
+                          const newAssignment: TimetableAssignment = {
+                            id: crypto.randomUUID(),
+                            timetableId: t.id,
+                            startDate: todayDateStr,
+                            endDate: undefined
+                          };
+                          saveTimetableAssignment(newAssignment);
+                          showToast(`Activated routine "${t.name}" indefinitely`, "success");
+                        }}
+                      >
+                        <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", backgroundColor: t.color || "var(--primary)", marginRight: "8px" }} />
+                        {t.name} {isActive && " (Active)"}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
           {/* Right Column: Execution Timeline */}
           <div className="card" style={{ padding: "24px" }}>
-            <h3 style={{ margin: "0 0 20px", fontSize: "16px", fontWeight: "800" }}>Today's execution Timeline</h3>
+            <h3 style={{ margin: "0 0 20px", fontSize: "16px", fontWeight: "800" }}>Today's Execution Timeline</h3>
             {todayTimelineWithGaps.length === 0 ? (
               <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-muted)" }}>
                 No active routine timeline defined for today. Assign routines inside "My Routines".
@@ -639,7 +734,7 @@ export function TimetableTab({
                       </div>
 
                       <h4 style={{ margin: "4px 0", fontSize: "14.5px", fontWeight: "700", color: item.isFreeTime ? "var(--text-muted)" : "var(--text)" }}>{item.title}</h4>
-                      {item.location && !item.isFreeTime && <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>{item.location}</div>}
+                      {!item.isFreeTime && item.location && <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>{item.location}</div>}
 
                       {item.isFreeTime && (
                         <div style={{ borderTop: "1px dashed var(--surface-border)", paddingTop: "8px", marginTop: "4px" }}>
@@ -658,18 +753,28 @@ export function TimetableTab({
 
       {/* 2. My Routines & Designer View */}
       {activeTab === "collections" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "28px", alignItems: "start" }}>
+        <div className="two-col-split">
           {/* Left Column: Routines List & Assignment Settings */}
           <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             <div className="card" style={{ padding: "20px", display: "flex", flexDirection: "column", gap: "12px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <h3 style={{ margin: 0, fontSize: "14px", fontWeight: "700" }}>Routine Workspaces</h3>
-                <button className="btn btn-primary" style={{ padding: "4px 10px", fontSize: "11px" }} onClick={() => setShowCreateCollectionModal(true)}>+ Create</button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: "4px 10px", fontSize: "11px" }}
+                  onClick={() => {
+                    setCollectionFormError("");
+                    setShowCreateCollectionModal(true);
+                  }}
+                >
+                  + Create
+                </button>
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 {timetables.map((t) => {
-                  const isSel = selectedTimetableId === t.id;
+                  const isSel = effectiveSelectedTimetableId === t.id;
                   return (
                     <div
                       key={t.id}
@@ -677,23 +782,36 @@ export function TimetableTab({
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
-                        padding: "10px 14px",
+                        gap: "8px",
+                        padding: "8px 12px",
                         borderRadius: "8px",
                         border: isSel ? "1px solid var(--primary)" : "1px solid var(--surface-border)",
                         backgroundColor: isSel ? "var(--primary-light)" : "var(--surface)",
-                        cursor: "pointer"
                       }}
-                      onClick={() => setSelectedTimetableId(t.id)}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", backgroundColor: t.color }} />
-                        <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text)" }}>{t.name}</span>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTimetableId(t.id)}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          background: "transparent",
+                          border: "none",
+                          padding: 0,
+                          cursor: "pointer",
+                          flex: 1,
+                          minWidth: 0,
+                          textAlign: "left",
+                        }}
+                      >
+                        <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", backgroundColor: t.color, flexShrink: 0 }} />
+                        <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</span>
+                      </button>
                       
-                      <div style={{ display: "flex", gap: "4px" }}>
-                        <button className="btn btn-secondary" style={{ padding: "2px 6px", fontSize: "10px" }} onClick={(e) => { e.stopPropagation(); handleDuplicateRoutine(t); }}>Copy</button>
-                        <button className="btn btn-secondary" style={{ padding: "2px 6px", fontSize: "10px", color: "var(--danger)" }} onClick={(e) => {
-                          e.stopPropagation();
+                      <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
+                        <button type="button" className="btn btn-secondary" style={{ padding: "2px 6px", fontSize: "10px" }} onClick={() => handleDuplicateRoutine(t)}>Copy</button>
+                        <button type="button" className="btn btn-secondary" style={{ padding: "2px 6px", fontSize: "10px", color: "var(--danger)" }} onClick={() => {
                           showConfirm(`Delete "${t.name}"?`, () => {
                             deleteEntity("timetables", t.id);
                             if (isSel) setSelectedTimetableId(null);
@@ -715,7 +833,7 @@ export function TimetableTab({
                   <select
                     className="select"
                     value={assignPreset}
-                    onChange={(e: any) => setAssignPreset(e.target.value)}
+                    onChange={(e) => setAssignPreset(e.target.value as "today" | "tomorrow" | "week" | "indefinite" | "custom")}
                     style={{ padding: "6px", fontSize: "12.5px" }}
                   >
                     <option value="today">Use Today</option>
@@ -784,14 +902,15 @@ export function TimetableTab({
           <div className="card" style={{ padding: "24px", minHeight: "450px" }}>
             {activeCollection ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
                   <div>
                     <h2 style={{ margin: 0, fontSize: "18px", fontWeight: "800" }}>Routine Designer: {activeCollection.name}</h2>
                     <p style={{ margin: "2px 0 0", fontSize: "12.5px", color: "var(--text-muted)" }}>{activeCollection.description || "No description set."}</p>
                   </div>
                   <button 
+                    type="button"
                     className="btn btn-primary" 
-                    style={{ padding: "6px 12px", fontSize: "12.5px" }} 
+                    style={{ padding: "8px 14px", fontSize: "12.5px" }} 
                     onClick={() => {
                       const lastAct = routineDesignerActivities[routineDesignerActivities.length - 1];
                       const defaultStart = lastAct ? lastAct.endTime : "09:00";
@@ -804,6 +923,7 @@ export function TimetableTab({
                       setFormLocation("");
                       setFormNotes("");
                       setFormColor("#4f46e5");
+                      setEventFormError("");
                       setShowAddEventModal(true);
                     }}
                   >
@@ -812,17 +932,17 @@ export function TimetableTab({
                 </div>
 
                 {/* Summary cards */}
-                <div style={{ display: "flex", gap: "16px", width: "100%" }}>
-                  <div className="card" style={{ flex: 1, padding: "12px 16px", display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--surface)" }}>
-                    <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>Total Planned Time</span>
-                    <strong style={{ fontSize: "16px", color: "var(--primary)" }}>{plannedHoursStr} hrs</strong>
+                <div style={{ display: "flex", gap: "12px", width: "100%", flexWrap: "wrap" }}>
+                  <div className="card" style={{ flex: "1 1 140px", padding: "12px 16px", display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--surface)" }}>
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>Total Planned</span>
+                    <strong style={{ fontSize: "16px", color: "var(--primary)", whiteSpace: "nowrap" }}>{plannedHoursStr} hrs</strong>
                   </div>
-                  <div className="card" style={{ flex: 1, padding: "12px 16px", display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--surface)" }}>
-                    <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>Remaining Free Time</span>
-                    <strong style={{ fontSize: "16px", color: "var(--success)" }}>{freeHoursStr} hrs</strong>
+                  <div className="card" style={{ flex: "1 1 140px", padding: "12px 16px", display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--surface)" }}>
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>Remaining Free</span>
+                    <strong style={{ fontSize: "16px", color: "var(--success)", whiteSpace: "nowrap" }}>{freeHoursStr} hrs</strong>
                   </div>
-                  <div className="card" style={{ flex: 1, padding: "12px 16px", display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--surface)" }}>
-                    <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>Allocation Status</span>
+                  <div className="card" style={{ flex: "1 1 140px", padding: "12px 16px", display: "flex", flexDirection: "column", gap: "4px", backgroundColor: "var(--surface)" }}>
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>Day Allocation</span>
                     <strong style={{ fontSize: "16px", color: totalPlannedMins > 1000 ? "var(--warning)" : "var(--text)" }}>
                       {Math.round((totalPlannedMins / 1440) * 100)}%
                     </strong>
@@ -983,13 +1103,57 @@ export function TimetableTab({
 
       {/* CREATE EVENT FAB MODAL WITH PROGRESSIVE DISCLOSURE */}
       {showAddEventModal && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", zIndex: 101, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div className="card" style={{ width: "420px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", textAlign: "left" }}>
-            <h3 style={{ fontSize: "16px", fontWeight: "800", margin: 0 }}>Add Event Slot</h3>
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            setShowAddEventModal(false);
+            setIsAdvancedCollapsed(true);
+            setEventFormError("");
+          }}
+        >
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingActivity ? "Edit Event Slot" : "Add Event Slot"}
+            style={{ width: "440px", padding: "24px", display: "flex", flexDirection: "column", gap: "14px", textAlign: "left" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header" style={{ marginBottom: 0 }}>
+              <h3 style={{ fontSize: "16px", fontWeight: "800", margin: 0 }}>{editingActivity ? "Edit Event Slot" : "Add Event Slot"}</h3>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label="Close"
+                style={{ padding: "4px 8px" }}
+                onClick={() => {
+                  setShowAddEventModal(false);
+                  setIsAdvancedCollapsed(true);
+                  setEventFormError("");
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {eventFormError && (
+              <div style={{ padding: "8px 12px", borderRadius: "6px", backgroundColor: "rgba(239, 68, 68, 0.1)", border: "1px solid var(--danger)", color: "var(--danger)", fontSize: "12px", fontWeight: "600" }}>
+                {eventFormError}
+              </div>
+            )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               <label style={{ fontSize: "11px", fontWeight: "600" }}>Title *</label>
-              <input type="text" className="input" placeholder="e.g. Core Coding Focus, Math lecture" value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+              <input
+                type="text"
+                className="input"
+                placeholder="e.g. Core Coding Focus, Math lecture"
+                value={formTitle}
+                onChange={(e) => {
+                  setFormTitle(e.target.value);
+                  if (eventFormError) setEventFormError("");
+                }}
+              />
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
@@ -1051,7 +1215,9 @@ export function TimetableTab({
 
             <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "8px" }}>
               <button className="btn btn-secondary" onClick={() => { setShowAddEventModal(false); setIsAdvancedCollapsed(true); }}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleSaveEvent}>Save Event</button>
+              <button className="btn btn-primary" onClick={handleSaveEvent} disabled={isSaving}>
+                {isSaving ? "Saving..." : "Save Event"}
+              </button>
             </div>
           </div>
         </div>
@@ -1059,13 +1225,55 @@ export function TimetableTab({
 
       {/* CREATE COLLECTION WORKSPACE MODAL */}
       {showCreateCollectionModal && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", zIndex: 101, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div className="card" style={{ width: "400px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", textAlign: "left" }}>
-            <h3 style={{ fontSize: "16px", fontWeight: "800", margin: 0 }}>Create Routine Workspace</h3>
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            setShowCreateCollectionModal(false);
+            setCollectionFormError("");
+          }}
+        >
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Create Routine Workspace"
+            style={{ width: "420px", padding: "24px", display: "flex", flexDirection: "column", gap: "16px", textAlign: "left" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header" style={{ marginBottom: 0 }}>
+              <h3 style={{ fontSize: "16px", fontWeight: "800", margin: 0 }}>Create Routine Workspace</h3>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                aria-label="Close"
+                style={{ padding: "4px 8px" }}
+                onClick={() => {
+                  setShowCreateCollectionModal(false);
+                  setCollectionFormError("");
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {collectionFormError && (
+              <div style={{ padding: "8px 12px", borderRadius: "6px", backgroundColor: "rgba(239, 68, 68, 0.1)", border: "1px solid var(--danger)", color: "var(--danger)", fontSize: "12px", fontWeight: "600" }}>
+                {collectionFormError}
+              </div>
+            )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               <label style={{ fontSize: "11px", fontWeight: "600" }}>Name *</label>
-              <input type="text" className="input" placeholder="e.g. Startup Sprint, Weekend" value={collectionName} onChange={(e) => setCollectionName(e.target.value)} />
+              <input
+                type="text"
+                className="input"
+                placeholder="e.g. Startup Sprint, Weekend"
+                value={collectionName}
+                onChange={(e) => {
+                  setCollectionName(e.target.value);
+                  if (collectionFormError) setCollectionFormError("");
+                }}
+              />
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>

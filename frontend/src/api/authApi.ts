@@ -37,6 +37,10 @@ export const logout = async (refreshToken: string) => {
   }
 };
 
+export const logoutAll = async () => {
+  await api.post("/auth/logout-all");
+};
+
 export const googleLogin = async (idToken: string) => {
   const response = await api.post("/auth/google", {
     idToken,

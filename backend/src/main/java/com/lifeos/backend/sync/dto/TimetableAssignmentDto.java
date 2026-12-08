@@ -1,7 +1,7 @@
 package com.lifeos.backend.sync.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record TimetableAssignmentDto(
@@ -9,6 +9,6 @@ public record TimetableAssignmentDto(
     UUID timetableId,
     LocalDate startDate,
     LocalDate endDate,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

@@ -2,22 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/logo.png" />
+    <link rel="icon" type="image/png" href="/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="robots" content="index, follow" />
 
     <title>Crow — Personal Growth Space & Execution Layer</title>
     <meta
       name="description"
-      content="Crow is an offline-first, privacy-respecting personal dashboard to index goals, build visual roadmap timelines, track habit compliance, and reflect daily."
+      content="Crow is an offline-first, privacy-respecting personal dashboard to index goals, build visual roadmap timelines, track habit compliance, manage tasks, and reflect daily."
     />
     <meta
       name="keywords"
-      content="crow, personal development, productivity planner, visual roadmap, habit builder, note taking, self reflection journal, daily logs dashboard, privacy first, offline first"
+      content="crow, personal development, productivity planner, visual roadmap, habit builder, task manager, todo list, note taking, self reflection journal, daily timetable, growth analytics, privacy first, offline first"
     />
     <meta name="author" content="Crow Space" />
+    <link rel="canonical" href="https://crow-s.vercel.app/" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://crow-s.vercel.app/" />
+    <meta property="og:site_name" content="Crow" />
     <meta
       property="og:title"
       content="Crow — Personal Growth Space & Execution Layer"
@@ -26,10 +31,11 @@
       property="og:description"
       content="Crow is an offline-first, privacy-respecting personal dashboard to index goals, build visual roadmap timelines, track habit compliance, and reflect daily."
     />
-    <meta property="og:image" content="/logo.png" />
+    <meta property="og:image" content="https://crow-s.vercel.app/logo.png" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://crow-s.vercel.app/" />
     <meta
       name="twitter:title"
       content="Crow — Personal Growth Space & Execution Layer"
@@ -38,7 +44,45 @@
       name="twitter:description"
       content="Crow is an offline-first, privacy-respecting personal dashboard to index goals, build visual roadmap timelines, track habit compliance, and reflect daily."
     />
-    <meta name="twitter:image" content="/logo.png" />
+    <meta name="twitter:image" content="https://crow-s.vercel.app/logo.png" />
+
+    <!-- Structured Data / JSON-LD -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://crow-s.vercel.app/#website",
+          "url": "https://crow-s.vercel.app/",
+          "name": "Crow",
+          "description": "Personal Growth Space & Execution Layer",
+          "publisher": {
+            "@type": "Organization",
+            "name": "Crow Space"
+          }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://crow-s.vercel.app/#software",
+          "name": "Crow",
+          "operatingSystem": "All",
+          "applicationCategory": "ProductivityApplication",
+          "description": "Crow is an offline-first, privacy-respecting personal growth dashboard to track goals, build visual roadmaps, track habit compliance, manage tasks, and write daily logs.",
+          "offers": {
+            "@type": "Offer",
+            "price": "0.00",
+            "priceCurrency": "USD"
+          },
+          "author": {
+            "@type": "Organization",
+            "name": "Crow Space",
+            "url": "https://crow-s.vercel.app"
+          }
+        }
+      ]
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>

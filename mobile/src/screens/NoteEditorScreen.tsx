@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import type { Note, Goal } from '../types/lifeOs';
 import { useTheme } from '../hooks/ThemeContext';
+import { generateUuid } from '../utils/uuid';
 
 interface Props {
   route: any;
@@ -54,7 +55,7 @@ export default function NoteEditorScreen({ route, navigation, sync }: Props) {
     }
 
     const noteData: Note = {
-      id: noteId || 'note_' + Math.random().toString(36).substr(2, 9),
+      id: noteId || generateUuid(),
       title: title.trim(),
       content: content,
       category: category.trim(),

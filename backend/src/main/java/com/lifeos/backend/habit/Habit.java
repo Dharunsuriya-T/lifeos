@@ -34,4 +34,6 @@ public class Habit extends BaseEntity {
 
     @Column(nullable = false)
     private int streak;
+
+    private String category;
 }

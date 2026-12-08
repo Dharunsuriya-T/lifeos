@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal,
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { Task, Goal } from '../types/lifeOs';
 import { useTheme } from '../hooks/ThemeContext';
+import { generateUuid } from '../utils/uuid';
+import { toIsoTimestamp } from '../utils/dateUtils';
 
 interface Props {
   sync: any;
@@ -71,12 +73,12 @@ export default function TasksScreen({ sync, navigation }: Props) {
     if (!title.trim()) return;
 
     const taskData: Task = {
-      id: editingTask?.id || 'task_' + Math.random().toString(36).substr(2, 9),
+      id: editingTask?.id || generateUuid(),
       title: title.trim(),
       description: description.trim(),
       priority,
       status: status || 'TODO',
-      dueDate: dueDate ? `${dueDate}T${dueTime || '12:00'}:00` : undefined,
+      dueDate: dueDate ? toIsoTimestamp(`${dueDate}T${dueTime || '12:00'}:00`) : undefined,
       isRecurring,
       recurrencePattern: isRecurring ? recurrencePattern : undefined,
       estimatedTime: parseInt(estimatedTime, 10) || 0,

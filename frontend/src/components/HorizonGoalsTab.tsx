@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { HorizonGoal, Goal, HorizonPeriod } from "../types/lifeOs";
+import { useFeedback } from "../hooks/useFeedback";
 
 interface Props {
   horizonGoals: HorizonGoal[];
@@ -14,12 +15,14 @@ export function HorizonGoalsTab({
   saveHorizonGoal,
   deleteHorizonGoal,
 }: Props) {
+  const { showToast } = useFeedback();
   // Input states for each column
   const [inputs, setInputs] = useState<Record<HorizonPeriod, { title: string; goalId: string }>>({
     WEEKLY: { title: "", goalId: "" },
     MONTHLY: { title: "", goalId: "" },
     YEARLY: { title: "", goalId: "" },
   });
+  const [inputErrors, setInputErrors] = useState<Partial<Record<HorizonPeriod, string>>>({});
 
   const handleInputChange = (period: HorizonPeriod, field: "title" | "goalId", value: string) => {
     setInputs((prev) => ({
@@ -29,11 +32,19 @@ export function HorizonGoalsTab({
         [field]: value,
       },
     }));
+    if (field === "title" && inputErrors[period]) {
+      setInputErrors((prev) => ({ ...prev, [period]: undefined }));
+    }
   };
 
   const handleAddGoal = (period: HorizonPeriod) => {
     const { title, goalId } = inputs[period];
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      const msg = "Please enter a target title.";
+      setInputErrors((prev) => ({ ...prev, [period]: msg }));
+      showToast(msg, "error");
+      return;
+    }
 
     const newItem: HorizonGoal = {
       id: crypto.randomUUID(),
@@ -97,13 +108,16 @@ export function HorizonGoalsTab({
             type="text"
             className="input"
             style={{ fontSize: "13px", padding: "8px 12px" }}
-            placeholder={`Add a new ${titleLabel.toLowerCase().slice(0, -5)} target...`}
+            placeholder={`Add a new ${titleLabel.replace(/\s*targets?$/i, "").toLowerCase()} target...`}
             value={inputs[period].title}
             onChange={(e) => handleInputChange(period, "title", e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") handleAddGoal(period);
             }}
           />
+          {inputErrors[period] && (
+            <span style={{ fontSize: "11px", color: "var(--danger)", fontWeight: "600" }}>{inputErrors[period]}</span>
+          )}
 
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
             <select

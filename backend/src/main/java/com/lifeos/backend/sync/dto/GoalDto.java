@@ -3,7 +3,7 @@ package com.lifeos.backend.sync.dto;
 import com.lifeos.backend.goal.GoalPriority;
 import com.lifeos.backend.goal.GoalStatus;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 public record GoalDto(
@@ -13,9 +13,9 @@ public record GoalDto(
     GoalPriority priority,
     GoalStatus status,
     int progressPercentage,
-    LocalDateTime targetDate,
+    Instant targetDate,
     String lifeArea,
     String motivation,
-    LocalDateTime createdAt,
-    LocalDateTime updatedAt
+    Instant createdAt,
+    Instant updatedAt
 ) {}

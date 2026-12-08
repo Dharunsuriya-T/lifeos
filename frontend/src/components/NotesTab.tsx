@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { Note, Goal, Task, Project, RoadmapNode } from "../types/lifeOs";
+import { useFeedback } from "../hooks/useFeedback";
 
 const exportToDoc = (title: string, htmlContent: string) => {
   const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' " +
@@ -34,6 +35,7 @@ interface Props {
 }
 
 export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
+  const { showConfirm, showToast } = useFeedback();
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -209,13 +211,10 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
       });
   }, [notes, showArchived, searchQuery, selectedCategory, selectedTag, sortBy]);
 
-  const activeNote = notes.find((n) => n.id === selectedNoteId);
+  const effectiveSelectedNoteId =
+    selectedNoteId ?? (!isAddingNew && filteredNotes.length > 0 ? filteredNotes[0].id : null);
 
-  useEffect(() => {
-    if (filteredNotes.length > 0 && !selectedNoteId && !isAddingNew) {
-      setSelectedNoteId(filteredNotes[0].id);
-    }
-  }, [filteredNotes, selectedNoteId, isAddingNew]);
+  const activeNote = notes.find((n) => n.id === effectiveSelectedNoteId);
 
   const handleStartAdd = () => {
     setSelectedNoteId(null);
@@ -250,7 +249,10 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
   };
 
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      showToast("Please enter a note title.", "error");
+      return;
+    }
 
     const finalContent = editorRef.current ? editorRef.current.innerHTML : content;
     setContent(finalContent);
@@ -300,7 +302,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
       updatedAt: new Date().toISOString()
     };
     saveNote(updated);
-    if (selectedNoteId === note.id) {
+    if (effectiveSelectedNoteId === note.id) {
       setSelectedNoteId(null);
     }
   };
@@ -346,7 +348,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
               className="select"
               style={{ padding: "4px 8px", fontSize: "11px", width: "120px" }}
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
+              onChange={(e) => setSortBy(e.target.value as "updated" | "created" | "title")}
             >
               <option value="updated">Recent Edit</option>
               <option value="created">Created Date</option>
@@ -427,7 +429,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
               filteredNotes.map((note) => (
                 <button
                   key={note.id}
-                  className={`nav-item ${selectedNoteId === note.id ? "active" : ""}`}
+                  className={`nav-item ${effectiveSelectedNoteId === note.id ? "active" : ""}`}
                   onClick={() => {
                     setSelectedNoteId(note.id);
                     setIsEditing(false);
@@ -435,7 +437,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                   }}
                   style={{
                     border: "1px solid var(--surface-border)",
-                    backgroundColor: selectedNoteId === note.id ? "var(--primary-light)" : "var(--surface)",
+                    backgroundColor: effectiveSelectedNoteId === note.id ? "var(--primary-light)" : "var(--surface)",
                   }}
                 >
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px", width: "100%" }}>
@@ -479,21 +481,21 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
         </div>
 
         {/* Right column: active note view/edit */}
-        <div className="card" style={{ gridColumn: "span 2", minHeight: "500px", display: "flex", flexDirection: "column", gap: "20px" }}>
+        <div className="card grid-span-2" style={{ minHeight: "500px", display: "flex", flexDirection: "column", gap: "20px" }}>
           {isEditing ? (
             /* EDITING INTERFACE */
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
                 <input
                   type="text"
                   className="input"
-                  style={{ fontSize: "20px", fontWeight: "700" }}
+                  style={{ fontSize: "20px", fontWeight: "700", flex: "1 1 240px", minWidth: "180px" }}
                   placeholder="Note Title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
                 
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                   {!isAddingCategory ? (
                     <>
                       <select className="select" style={{ width: "130px" }} value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -829,7 +831,7 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
             /* VIEWING INTERFACE */
             activeNote ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
                       <h2 style={{ margin: 0 }}>{activeNote.title}</h2>
@@ -863,29 +865,35 @@ export function NotesTab({ notes, goals, tasks, saveNote, deleteNote }: Props) {
                     </div>
                   </div>
                   
-                  <div style={{ display: "flex", gap: "10px" }}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <button
+                      type="button"
                       className="btn btn-secondary"
-                      style={{ display: "flex", alignItems: "center", gap: "6px" }}
+                      style={{ display: "flex", alignItems: "center", gap: "6px", padding: "8px 12px", fontSize: "13px" }}
                       onClick={() => exportToDoc(activeNote.title, activeNote.content || "")}
                     >
                       📥 Export DOC
                     </button>
-                    <button className="btn btn-secondary" onClick={() => handleStartEdit(activeNote)}>
+                    <button type="button" className="btn btn-secondary" style={{ padding: "8px 12px", fontSize: "13px" }} onClick={() => handleStartEdit(activeNote)}>
                       Edit
                     </button>
                     <button
+                      type="button"
                       className={`btn ${activeNote.isArchived ? "btn-primary" : "btn-secondary"}`}
+                      style={{ padding: "8px 12px", fontSize: "13px" }}
                       onClick={() => toggleArchiveStatus(activeNote)}
                     >
                       {activeNote.isArchived ? "Restore" : "Archive"}
                     </button>
                     <button
+                      type="button"
                       className="btn btn-danger"
-                      style={{ background: "transparent", color: "var(--danger)" }}
+                      style={{ background: "transparent", color: "var(--danger)", padding: "8px 12px", fontSize: "13px" }}
                       onClick={() => {
-                        deleteNote("notes", activeNote.id);
-                        setSelectedNoteId(null);
+                        showConfirm(`Delete note "${activeNote.title}"?`, () => {
+                          deleteNote("notes", activeNote.id);
+                          setSelectedNoteId(null);
+                        });
                       }}
                     >
                       Delete
